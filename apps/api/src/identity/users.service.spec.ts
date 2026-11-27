@@ -36,6 +36,7 @@ describe('UsersService', () => {
       user: {
         update: jest.fn(async () => ({ id: 'u1', username: 's', email: 's@x.com', emailVerifiedAt: null, bio: 'Hi', createdAt: new Date() })),
         findUnique: jest.fn(async (): Promise<Record<string, unknown> | null> => ({
+          id: 'u1',
           username: 's',
           bio: 'Hi',
           createdAt: new Date(),
@@ -52,6 +53,7 @@ describe('UsersService', () => {
     const profile = await users.getPublicProfile('s');
     expect(profile).toEqual(
       expect.objectContaining({
+        id: 'u1',
         username: 's',
         bio: 'Hi',
         minecraftAccounts: [
@@ -61,6 +63,11 @@ describe('UsersService', () => {
       }),
     );
     expect(profile).not.toHaveProperty('email');
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { username: 's' } }));
+    await users.getPublicProfile('123e4567-e89b-12d3-a456-426614174000');
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: '123e4567-e89b-12d3-a456-426614174000' } }),
+    );
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(users.getPublicProfile('ghost')).resolves.toBeNull();
   });

@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { Check, KeyRound, LogIn, Plus, RefreshCw, ShieldAlert, Trash2, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, KeyRound, Link2, LogIn, RefreshCw, ShieldAlert, Trash2, UserRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { Account } from '@klymon/shared-types';
 import { invoke, errorMessage } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { useI18n } from '../lib/i18n';
+import { usePlatform } from '../lib/platform';
 import { shortUuid } from '../lib/utils';
 import { Alert, EmptyState, PageHeader, Spinner } from '../components/ui/misc';
 import { Badge } from '../components/ui/badge';
@@ -21,6 +23,40 @@ export function AccountsPage(): React.JSX.Element {
   const [deviceCode, setDeviceCode] = useState<{ flowId: string; userCode: string; verificationUri: string; expiresInSec: number; message: string } | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [microsoftError, setMicrosoftError] = useState<string | null>(null);
+  const { signedIn } = usePlatform();
+  const [linkedUuids, setLinkedUuids] = useState<Set<string>>(new Set());
+  const [linking, setLinking] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setLinkedUuids(new Set());
+      return;
+    }
+    let cancelled = false;
+    invoke('platform:minecraft')
+      .then((result) => {
+        if (!cancelled) setLinkedUuids(new Set(result.map((entry) => entry.uuid.toLowerCase())));
+      })
+      .catch(() => {
+        if (!cancelled) setLinkedUuids(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+
+  const linkToKlymon = async (accountId: string): Promise<void> => {
+    setLinking(accountId);
+    try {
+      const entry = await invoke('platform:link-minecraft', { accountId });
+      setLinkedUuids((current) => new Set(current).add(entry.uuid.toLowerCase()));
+      toast(t('platform.linkDone'), 'success');
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    } finally {
+      setLinking(null);
+    }
+  };
 
   const startMicrosoft = async (): Promise<void> => {
     setMicrosoftError(null);
@@ -113,6 +149,11 @@ export function AccountsPage(): React.JSX.Element {
                         : t('accounts.sessionExpired')
                       : t('accounts.offlineHint')}
                   </p>
+                  {signedIn && linkedUuids.has(account.uuid.toLowerCase()) ? (
+                    <p className="mt-1">
+                      <Badge variant="success">{t('accounts.linkedKlymon')}</Badge>
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex flex-col gap-1">
                   {!account.active ? (
@@ -123,6 +164,11 @@ export function AccountsPage(): React.JSX.Element {
                   {account.type === 'microsoft' ? (
                     <Button size="sm" variant="ghost" onClick={() => void act(() => invoke('accounts:refresh', { id: account.id }), t('accounts.sessionValid'))}>
                       <RefreshCw className="size-3.5" /> {t('accounts.refresh')}
+                    </Button>
+                  ) : null}
+                  {signedIn && !linkedUuids.has(account.uuid.toLowerCase()) ? (
+                    <Button size="sm" variant="ghost" loading={linking === account.id} onClick={() => void linkToKlymon(account.id)}>
+                      <Link2 className="size-3.5" /> {t('accounts.linkKlymon')}
                     </Button>
                   ) : null}
                   <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void act(() => invoke('accounts:remove', { id: account.id }))}>
@@ -141,6 +187,17 @@ export function AccountsPage(): React.JSX.Element {
         </span>
       </Alert>
 
+      {!signedIn ? (
+        <Alert variant="info">
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <Link2 className="inline size-3.5" /> {t('accounts.klymonHint')}{' '}
+            <Link to="/platform" className="font-medium text-primary underline">
+              {t('klymon.gate.action')}
+            </Link>
+          </span>
+        </Alert>
+      ) : null}
+
       <Dialog
         open={offlineOpen}
         onOpenChange={setOfflineOpen}
@@ -151,14 +208,35 @@ export function AccountsPage(): React.JSX.Element {
             <Button variant="ghost" onClick={() => setOfflineOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={() => void createOffline()} loading={saving} disabled={offlineName.trim().length < 3}>
+            <Button
+              onClick={() => void createOffline()}
+              loading={saving}
+              disabled={!/^[A-Za-z0-9_]{3,16}$/.test(offlineName.trim())}
+            >
               {t('common.create')}
             </Button>
           </>
         }
       >
-        <Field label={t('accounts.offlineName')} hint="3-16 · A-Z a-z 0-9 _">
-          <Input value={offlineName} onChange={(event) => setOfflineName(event.target.value)} maxLength={16} autoFocus />
+        <Field
+          label={t('accounts.offlineName')}
+          hint="3-16 · A-Z a-z 0-9 _"
+          error={
+            offlineName.length > 0 && !/^[A-Za-z0-9_]{3,16}$/.test(offlineName.trim())
+              ? t('accounts.offlineNameError')
+              : null
+          }
+        >
+          <Input
+            value={offlineName}
+            onChange={(event) => setOfflineName(event.target.value)}
+            maxLength={16}
+            autoFocus
+            spellCheck={false}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && /^[A-Za-z0-9_]{3,16}$/.test(offlineName.trim())) void createOffline();
+            }}
+          />
         </Field>
       </Dialog>
 

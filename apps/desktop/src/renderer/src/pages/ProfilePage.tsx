@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Coins, Gamepad2, ShieldAlert } from 'lucide-react';
-import type { LedgerEntryModel, LiveSessionModel } from '@klymon/shared-types';
+import { BadgeAlert, BadgeCheck, Coins, Copy, ExternalLink, Gamepad2, LogIn, Share2, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import type { LedgerEntryModel, LiveSessionModel, PlatformMinecraftLinkModel } from '@klymon/shared-types';
 import { errorMessage, invoke, useAsync, useEvent } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { useI18n } from '../lib/i18n';
+import { usePlatform } from '../lib/platform';
 import { useProgressionProfile } from '../lib/progression';
 import { cn, formatDate, formatDuration } from '../lib/utils';
 import { Badge } from '../components/ui/badge';
@@ -63,6 +65,8 @@ export function ProfilePage(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('prog.profile.title')} subtitle={t('prog.profile.subtitle')} />
+
+      <KlymonAccountCard />
 
       {profile.loading ? <Spinner label={t('common.loading')} /> : null}
       {profile.error ? <p className="text-xs text-destructive">{profile.error}</p> : null}
@@ -230,6 +234,137 @@ export function ProfilePage(): React.JSX.Element {
       ) : null}
       <p className="text-[11px] text-muted-foreground">{t('prog.localOnly')}</p>
     </div>
+  );
+}
+
+function KlymonAccountCard(): React.JSX.Element {
+  const { t } = useI18n();
+  const { toast } = useApp();
+  const { status, profile, profileLoading, profileError, signedIn, profileLinks } = usePlatform();
+  const [links, setLinks] = useState<PlatformMinecraftLinkModel[] | null>(null);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setLinks(null);
+      return;
+    }
+    let cancelled = false;
+    invoke('platform:minecraft')
+      .then((result) => {
+        if (!cancelled) setLinks(result);
+      })
+      .catch(() => {
+        if (!cancelled) setLinks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+
+  const copy = async (text: string, message: string): Promise<void> => {
+    try {
+      await invoke('app:copy', { text });
+      toast(message, 'success');
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    }
+  };
+
+  if (!signedIn) {
+    return (
+      <Card className="border-primary/25">
+        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+          <div className="grid size-12 shrink-0 place-items-center rounded-md bg-primary/15 text-lg font-black text-primary">K</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{t('prog.profile.klymon.notLinked')}</p>
+            <p className="text-xs text-muted-foreground">{t('prog.profile.klymon.notLinkedHint')}</p>
+          </div>
+          <Link to="/platform" className="focus-ring inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:brightness-110">
+            <LogIn className="size-4" /> {t('klymon.gate.action')}
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const username = profile?.username ?? status?.username ?? '?';
+  const share = profileLinks();
+  const verified = profile?.emailVerified;
+
+  return (
+    <Card className="border-primary/25">
+      <CardContent className="flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="grid size-12 shrink-0 place-items-center rounded-md bg-gradient-to-br from-primary to-accent text-lg font-black text-white">
+            {username.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate text-base font-semibold">@{username}</p>
+              {verified === true ? (
+                <Badge variant="success" className="flex items-center gap-1">
+                  <BadgeCheck className="size-3" /> {t('prog.profile.klymon.verified')}
+                </Badge>
+              ) : verified === false ? (
+                <Badge variant="warning" className="flex items-center gap-1">
+                  <BadgeAlert className="size-3" /> {t('prog.profile.klymon.unverified')}
+                </Badge>
+              ) : null}
+            </div>
+            <p className="truncate text-xs text-muted-foreground">{t('prog.profile.klymon.subtitle')}</p>
+          </div>
+          <Link to="/platform" className="focus-ring inline-flex h-8 shrink-0 items-center rounded-md border border-border px-3 text-xs font-medium hover:bg-muted">
+            {t('prog.profile.klymon.goAccount')}
+          </Link>
+        </div>
+
+        {profileLoading ? <Spinner label={t('common.loading')} /> : null}
+        {profileError ? <p className="text-[11px] text-warning">{t('prog.profile.klymon.offline')}</p> : null}
+        {profile?.bio ? <p className="text-xs text-muted-foreground">“{profile.bio}”</p> : null}
+
+        <div className="grid gap-2 md:grid-cols-2">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t('prog.profile.klymon.id')}</p>
+              <p className="truncate font-mono text-xs">{profile?.id ?? status?.userId ?? '…'}</p>
+            </div>
+            {profile?.id || status?.userId ? (
+              <Button size="sm" variant="ghost" onClick={() => void copy(profile?.id ?? status?.userId ?? '', t('prog.profile.klymon.idCopied'))}>
+                <Copy className="size-3.5" /> {t('prog.profile.klymon.copyId')}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t('prog.profile.klymon.share')}</p>
+              <p className="truncate font-mono text-xs text-primary">{share?.shareUrl ?? '…'}</p>
+            </div>
+            {share ? (
+              <div className="flex shrink-0 gap-1">
+                <Button size="sm" variant="ghost" onClick={() => void copy(share.shareUrl, t('prog.profile.klymon.linkCopied'))}>
+                  <Share2 className="size-3.5" /> {t('prog.profile.klymon.copyLink')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void invoke('app:open-external', { url: share.shareUrl }).catch(() => undefined)}>
+                  <ExternalLink className="size-3.5" />
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+          {profile ? <span>{t('prog.profile.klymon.memberSince')}: {formatDate(profile.createdAt)}</span> : null}
+          {links && links.length > 0 ? (
+            <span className="flex flex-wrap items-center gap-1">
+              · {t('prog.profile.klymon.minecraft')}:
+              {links.map((entry) => (
+                <Badge key={entry.id} variant="outline">{entry.username}</Badge>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

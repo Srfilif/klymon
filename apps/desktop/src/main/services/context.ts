@@ -103,7 +103,22 @@ export interface AppContext {
   emit: <K extends IpcEventName>(event: K, payload: IpcEventMap[K]) => void;
 }
 
+/**
+ * While the game runs with the window hidden/minimized, high-volume pushes are
+ * dropped: the renderer is throttled anyway, and both streams are reloadable
+ * (logs:tail for the launcher log, latest.log for the game). Nothing is lost
+ * on disk — only the live mirror pauses.
+ */
+let uiSuspended = false;
+
+export function setUiSuspended(suspended: boolean): void {
+  uiSuspended = suspended;
+}
+
+const SUSPENDABLE_EVENTS: ReadonlySet<IpcEventName> = new Set<IpcEventName>(['game:log', 'log:line']);
+
 export function broadcast<K extends IpcEventName>(event: K, payload: IpcEventMap[K]): void {
+  if (uiSuspended && SUSPENDABLE_EVENTS.has(event)) return;
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) window.webContents.send(event, payload);
   }

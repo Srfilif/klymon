@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Cpu, Languages, LogIn, Rocket, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Cloud, Cpu, Languages, LogIn, Rocket, Sparkles, UserRound } from 'lucide-react';
 import { ONBOARDING_TOTAL_STEPS, type ClientStatus, type MemoryAdvice, type SystemInfo } from '@klymon/shared-types';
 import { invoke, errorMessage } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { useI18n } from '../lib/i18n';
+import { usePlatform } from '../lib/platform';
+import { isValidEmail, isValidKlymonUsername, isValidPassword } from '../lib/klymon-validation';
+import { PasswordField } from '../components/klymon/PasswordField';
 import { Alert, Spinner, Stat } from '../components/ui/misc';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -34,6 +37,46 @@ export function OnboardingPage(): React.JSX.Element {
   const [device, setDevice] = useState<{ flowId: string; userCode: string; verificationUri: string } | null>(null);
   const [accountDone, setAccountDone] = useState(false);
   const [installClient, setInstallClient] = useState(true);
+  const platform = usePlatform();
+  const [klymonMode, setKlymonMode] = useState<'login' | 'register'>('login');
+  const [kIdentifier, setKIdentifier] = useState('');
+  const [kUsername, setKUsername] = useState('');
+  const [kEmail, setKEmail] = useState('');
+  const [kPassword, setKPassword] = useState('');
+  const [kBusy, setKBusy] = useState(false);
+  const [kError, setKError] = useState<string | null>(null);
+
+  const submitKlymon = async (): Promise<void> => {
+    if (klymonMode === 'login') {
+      if (kIdentifier.trim().length === 0 || kPassword.length === 0) {
+        setKError(t('platform.error.identifier'));
+        return;
+      }
+    } else {
+      if (!isValidKlymonUsername(kUsername)) {
+        setKError(t('platform.error.username'));
+        return;
+      }
+      if (!isValidEmail(kEmail)) {
+        setKError(t('platform.error.email'));
+        return;
+      }
+      if (!isValidPassword(kPassword)) {
+        setKError(t('platform.error.passwordShort'));
+        return;
+      }
+    }
+    setKBusy(true);
+    setKError(null);
+    try {
+      if (klymonMode === 'login') await platform.login(kIdentifier.trim(), kPassword);
+      else await platform.register(kUsername.trim(), kEmail.trim(), kPassword);
+    } catch (error) {
+      setKError(errorMessage(error));
+    } finally {
+      setKBusy(false);
+    }
+  };
 
   useEffect(() => {
     void invoke('system:info').then(setSystem).catch(() => undefined);
@@ -241,6 +284,54 @@ export function OnboardingPage(): React.JSX.Element {
                       <Spinner label={t('accounts.waiting')} />
                     </div>
                   ) : null}
+                  <div className="flex flex-col gap-2 rounded-md border border-border/70 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold">
+                      <Cloud className="size-4 text-primary" /> {t('onboarding.klymonTitle')}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">{t('onboarding.klymonHint')}</p>
+                    {platform.signedIn ? (
+                      <Alert variant="success">
+                        <Check className="inline size-3" /> {t('onboarding.klymonDone')} · @
+                        {platform.profile?.username ?? platform.status?.username}
+                      </Alert>
+                    ) : (
+                      <>
+                        <div className="flex gap-2">
+                          <Input
+                            value={klymonMode === 'login' ? kIdentifier : kUsername}
+                            onChange={(event) =>
+                              klymonMode === 'login' ? setKIdentifier(event.target.value) : setKUsername(event.target.value)
+                            }
+                            placeholder={klymonMode === 'login' ? t('platform.identifier') : t('platform.username')}
+                            maxLength={klymonMode === 'login' ? 320 : 20}
+                            autoComplete="username"
+                          />
+                          <div className="min-w-36 flex-1">
+                            <PasswordField value={kPassword} onChange={setKPassword} autoComplete={klymonMode === 'login' ? 'current-password' : 'new-password'} />
+                          </div>
+                        </div>
+                        {klymonMode === 'register' ? (
+                          <Input type="email" value={kEmail} onChange={(event) => setKEmail(event.target.value)} placeholder={t('platform.email')} autoComplete="email" />
+                        ) : null}
+                        {kError ? <Alert variant="error">{kError}</Alert> : null}
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" onClick={() => void submitKlymon()} loading={kBusy}>
+                            {klymonMode === 'login' ? t('platform.login') : t('platform.register')}
+                          </Button>
+                          <button
+                            type="button"
+                            className="text-[11px] text-primary underline"
+                            onClick={() => {
+                              setKlymonMode((mode) => (mode === 'login' ? 'register' : 'login'));
+                              setKError(null);
+                            }}
+                          >
+                            {klymonMode === 'login' ? t('platform.showRegister') : t('platform.showLogin')}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
                   <p className="text-[10px] text-muted-foreground">{t('accounts.offlineHint')}</p>
                 </div>
               )}

@@ -2,6 +2,7 @@ import { ApiError, KlymonClient, type TokenStorage } from '@klymon/api-client';
 import type { SecretStore } from '@klymon/authentication';
 import { LauncherError, type LauncherLogger } from '@klymon/core';
 import type { PlatformSessionRepository } from '@klymon/database';
+import type { PlatformMinecraftLinkModel, PlatformProfileModel } from '@klymon/shared-types';
 import type { SettingsService } from './settings';
 
 export interface PlatformStatus {
@@ -150,6 +151,91 @@ export class PlatformAuthService {
     } finally {
       this.memoryIdentity = null;
       this.deps.logger.info('platform', 'Signed out.');
+    }
+  }
+
+  /** Full profile of the signed-in user, or null when signed out. */
+  async me(): Promise<PlatformProfileModel | null> {
+    if (!this.status().signedIn) return null;
+    try {
+      const user = await this.getClient().myProfile();
+      this.remember({ username: user.username, id: user.id });
+      return {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        bio: user.bio,
+        createdAt: user.createdAt,
+      };
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async updateProfile(bio: string | null): Promise<PlatformProfileModel> {
+    try {
+      const user = await this.getClient().updateProfile({ bio });
+      return {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        bio: user.bio,
+        createdAt: user.createdAt,
+      };
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async minecraftLinks(): Promise<PlatformMinecraftLinkModel[]> {
+    try {
+      return await this.getClient().minecraftAccounts();
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async linkMinecraft(input: { uuid: string; username: string; minecraftAccessToken?: string }): Promise<PlatformMinecraftLinkModel> {
+    try {
+      return await this.getClient().linkMinecraft(input);
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async unlinkMinecraft(id: string): Promise<void> {
+    try {
+      await this.getClient().unlinkMinecraft(id);
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async requestVerification(): Promise<{ alreadyVerified: boolean }> {
+    try {
+      const result = await this.getClient().requestEmailVerification();
+      return { alreadyVerified: result.alreadyVerified };
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async requestPasswordReset(email: string): Promise<{ requested: boolean }> {
+    try {
+      const result = await this.getClient().requestPasswordReset(email);
+      return { requested: result.requested };
+    } catch (error) {
+      throw mapPlatformError(error);
+    }
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ reset: boolean }> {
+    try {
+      return await this.getClient().resetPassword(token, newPassword);
+    } catch (error) {
+      throw mapPlatformError(error);
     }
   }
 

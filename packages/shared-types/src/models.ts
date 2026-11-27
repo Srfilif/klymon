@@ -32,7 +32,8 @@ export interface Settings {
   backgroundImage: string | null;
   dataDirectory: string;
   defaultGameDirectory: string | null;
-  closeLauncherOnGameStart: boolean;
+  /** What the launcher window does while Minecraft is running. */
+  launcherOnGameStart: 'keep' | 'minimize' | 'hide';
   showLogConsole: boolean;
   maxConcurrentDownloads: number;
   defaultMemoryMb: number;
@@ -62,6 +63,24 @@ export interface PlatformStatusModel {
   userId: string | null;
   apiUrl: string;
   persisted: boolean;
+}
+
+/** Full Klymon account profile (GET /v1/users/me). Null when signed out. */
+export interface PlatformProfileModel {
+  id: string;
+  username: string;
+  email: string;
+  emailVerified: boolean;
+  bio: string | null;
+  createdAt: string;
+}
+
+export interface PlatformMinecraftLinkModel {
+  id: string;
+  uuid: string;
+  username: string;
+  verified: boolean;
+  createdAt: string;
 }
 
 export interface SyncProfileModel {
@@ -301,6 +320,14 @@ export interface InstalledContent {
   sourceUrl?: string | null;
   /** When true, reinstalling without an explicit version keeps `versionId`. */
   pinned: boolean;
+}
+
+export interface ContentUpdate {
+  id: string;
+  projectId: string;
+  title: string;
+  currentVersion: string | null;
+  newVersion: string;
 }
 
 export interface DownloadStatus {

@@ -1,29 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import {
-  Boxes,
-  Cloud,
-  Download,
-  LayoutDashboard,
-  Layers,
-  Music,
-  Newspaper,
-  Package,
-  Palette,
-  Play,
-  Puzzle,
-  Settings as SettingsIcon,
-  Shirt,
-  ShoppingBag,
-  Sparkles,
-  Terminal,
-  Trophy,
-  User,
-  Users,
-  X,
-} from 'lucide-react';
+import { Download, Terminal, Users, X } from 'lucide-react';
 import { useApp } from '../../lib/app-context';
-import { useI18n, type TranslationKey } from '../../lib/i18n';
+import { useI18n } from '../../lib/i18n';
+import { usePlatform } from '../../lib/platform';
 import { useProgressionProfile } from '../../lib/progression';
 import { cn, formatSpeed, shortUuid } from '../../lib/utils';
 import { Badge } from '../ui/badge';
@@ -32,26 +12,7 @@ import { Progress, Spinner } from '../ui/misc';
 import { ConsoleDrawer } from './ConsoleDrawer';
 import { CrashDialog } from './CrashDialog';
 import { MusicMiniPlayer } from './MusicMiniPlayer';
-
-const NAV_ITEMS: { to: string; labelKey: TranslationKey; icon: typeof Play }[] = [
-  { to: '/', labelKey: 'nav.home', icon: LayoutDashboard },
-  { to: '/play', labelKey: 'nav.play', icon: Play },
-  { to: '/profile', labelKey: 'nav.profile', icon: User },
-  { to: '/shop', labelKey: 'nav.shop', icon: ShoppingBag },
-  { to: '/quests', labelKey: 'nav.quests', icon: Trophy },
-  { to: '/versions', labelKey: 'nav.versions', icon: Layers },
-  { to: '/instances', labelKey: 'nav.instances', icon: Boxes },
-  { to: '/mods', labelKey: 'nav.mods', icon: Puzzle },
-  { to: '/modpacks', labelKey: 'nav.modpacks', icon: Package },
-  { to: '/resourcepacks', labelKey: 'nav.resourcepacks', icon: Palette },
-  { to: '/shaders', labelKey: 'nav.shaders', icon: Sparkles },
-  { to: '/accounts', labelKey: 'nav.accounts', icon: Users },
-  { to: '/skins', labelKey: 'nav.skins', icon: Shirt },
-  { to: '/music', labelKey: 'nav.music', icon: Music },
-  { to: '/news', labelKey: 'nav.news', icon: Newspaper },
-  { to: '/platform', labelKey: 'nav.platform', icon: Cloud },
-  { to: '/settings', labelKey: 'nav.settings', icon: SettingsIcon },
-];
+import { SidebarNav } from './SidebarNav';
 
 export function Shell(): React.JSX.Element {
   const { t } = useI18n();
@@ -106,24 +67,7 @@ export function Shell(): React.JSX.Element {
             )}
           </NavLink>
 
-          <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-1" aria-label="Main">
-            {NAV_ITEMS.map(({ to, labelKey, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  cn(
-                    'focus-ring flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                    isActive && 'bg-primary/15 text-foreground shadow-inner',
-                  )
-                }
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{t(labelKey)}</span>
-              </NavLink>
-            ))}
-          </nav>
+          <SidebarNav />
 
           <button
             type="button"
@@ -167,6 +111,7 @@ export function Shell(): React.JSX.Element {
             </div>
 
             <div className="flex items-center gap-1.5">
+              <KlymonAccountChip />
               <BalanceChip />
               <Button variant="ghost" size="icon" onClick={() => setDownloadsOpen((value) => !value)} aria-label={t('downloads.title')}>
                 <Download className={cn('size-4', activeDownloads.length > 0 && 'text-primary')} />
@@ -177,32 +122,7 @@ export function Shell(): React.JSX.Element {
             </div>
           </header>
 
-          {downloadsOpen ? (
-            <div className="border-b border-border/60 bg-surface/70 px-5 py-3">
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-xs font-medium">{t('downloads.title')}</p>
-                <Button variant="ghost" size="icon" onClick={() => setDownloadsOpen(false)} aria-label={t('common.close')}>
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-              {downloads.length === 0 ? <p className="text-[11px] text-muted-foreground">{t('console.empty')}</p> : null}
-              <div className="flex flex-col gap-2">
-                {downloads.slice(-4).map((entry) => (
-                  <div key={entry.id} className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="truncate text-[11px]">{entry.label}</p>
-                        <p className="shrink-0 text-[10px] text-muted-foreground">
-                          {formatSpeed(entry.bytesPerSecond)} · {entry.completedFiles}/{entry.totalFiles} {t('downloads.files')}
-                        </p>
-                      </div>
-                      <Progress value={entry.totalBytes > 0 ? entry.receivedBytes / entry.totalBytes : entry.completedFiles / Math.max(entry.totalFiles, 1)} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          {downloadsOpen ? <DownloadsOverlay onClose={() => setDownloadsOpen(false)} /> : null}
 
           <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24">
@@ -239,6 +159,112 @@ export function Shell(): React.JSX.Element {
         ))}
       </div>
     </div>
+  );
+}
+
+function DownloadsOverlay({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const { t } = useI18n();
+  const { downloads } = useApp();
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const active = downloads.filter((entry) => entry.state === 'running' || entry.state === 'queued').length;
+
+  return (
+    <div className="fixed inset-0 z-40" role="dialog" aria-label={t('downloads.title')}>
+      <button type="button" aria-label={t('common.close')} onClick={onClose} className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-[2px]" />
+      <div className="absolute right-4 top-16 w-[min(430px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+        <div className="h-0.5 bg-gradient-to-r from-primary via-accent to-primary" aria-hidden />
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            {t('downloads.title')}
+            {active > 0 ? <Badge variant="success">{active}</Badge> : null}
+          </p>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}>
+            <X className="size-4" />
+          </Button>
+        </div>
+        <div className="max-h-[55vh] overflow-y-auto px-4 pb-4">
+          {downloads.length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">{t('console.empty')}</p>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {downloads
+                .slice(-6)
+                .reverse()
+                .map((entry) => {
+                  const fraction =
+                    entry.totalBytes > 0 ? entry.receivedBytes / entry.totalBytes : entry.completedFiles / Math.max(entry.totalFiles, 1);
+                  return (
+                    <div key={entry.id} className="rounded-lg border border-border/60 bg-surface-raised/50 p-3">
+                      <div className="flex items-center gap-2">
+                        {entry.state === 'running' ? (
+                          <span className="relative flex size-2 shrink-0">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+                            <span className="relative inline-flex size-2 rounded-full bg-primary" />
+                          </span>
+                        ) : (
+                          <DownloadStateDot state={entry.state} />
+                        )}
+                        <p className="min-w-0 flex-1 truncate text-xs font-medium">{entry.label}</p>
+                        <span className="shrink-0 text-[11px] font-semibold text-primary">{Math.round(fraction * 100)}%</span>
+                      </div>
+                      <div className="mt-2">
+                        <Progress value={fraction} />
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                        <span>
+                          {entry.state === 'running' ? `${formatSpeed(entry.bytesPerSecond)} · ` : ''}
+                          {entry.completedFiles}/{entry.totalFiles} {t('downloads.files')}
+                        </span>
+                        <DownloadStateBadge state={entry.state} />
+                      </div>
+                      {entry.error ? <p className="mt-1 truncate text-[10px] text-destructive">{entry.error}</p> : null}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DownloadStateDot({ state }: { state: string }): React.JSX.Element {
+  const color =
+    state === 'completed' ? 'bg-success' : state === 'failed' ? 'bg-destructive' : state === 'cancelled' ? 'bg-warning' : 'bg-muted-foreground';
+  return <span className={cn('size-2 shrink-0 rounded-full', color)} />;
+}
+
+function DownloadStateBadge({ state }: { state: string }): React.JSX.Element {
+  const { t } = useI18n();
+  if (state === 'completed') return <Badge variant="success">{t('downloads.complete')}</Badge>;
+  if (state === 'failed') return <Badge variant="destructive">{t('common.error')}</Badge>;
+  if (state === 'cancelled') return <Badge variant="warning">{t('downloads.cancel')}</Badge>;
+  if (state === 'queued') return <Badge variant="muted">{state}</Badge>;
+  return <Badge variant="outline">{state}</Badge>;
+}
+
+function KlymonAccountChip(): React.JSX.Element {
+  const { t } = useI18n();
+  const { signedIn, profile, status } = usePlatform();
+  const name = profile?.username ?? status?.username;
+  return (
+    <NavLink
+      to={signedIn ? '/profile' : '/platform'}
+      className="focus-ring hidden items-center gap-1.5 rounded-md border border-border/60 bg-surface-raised/50 px-2.5 py-1.5 text-[11px] text-muted-foreground hover:text-foreground sm:flex"
+      title={signedIn ? `@${name}` : t('platform.login')}
+    >
+      <span className={cn('size-1.5 rounded-full', signedIn ? 'bg-success' : 'bg-warning')} />
+      <span className="max-w-28 truncate font-semibold">{signedIn ? `@${name}` : t('platform.login')}</span>
+    </NavLink>
   );
 }
 

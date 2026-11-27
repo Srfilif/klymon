@@ -52,7 +52,7 @@ export function SettingsPage(): React.JSX.Element {
         theme: draft.theme,
         accentColor: draft.accentColor,
         backgroundImage: draft.backgroundImage,
-        closeLauncherOnGameStart: draft.closeLauncherOnGameStart,
+        launcherOnGameStart: draft.launcherOnGameStart,
         showLogConsole: draft.showLogConsole,
         reducedMotion: draft.reducedMotion,
         fontScale: draft.fontScale,
@@ -183,10 +183,18 @@ export function SettingsPage(): React.JSX.Element {
                 onChange={(event) => patch({ defaultMemoryMb: Number(event.target.value) })}
               />
             </Field>
-            <label className="flex items-center justify-between text-xs">
-              {t('settings.closeOnLaunch')}
-              <Switch checked={draft.closeLauncherOnGameStart} onCheckedChange={(value) => patch({ closeLauncherOnGameStart: value })} />
-            </label>
+            <Field label={t('settings.launchBehavior')} hint={t('settings.launchBehaviorHint')}>
+              <Select
+                aria-label={t('settings.launchBehavior')}
+                value={draft.launcherOnGameStart}
+                options={[
+                  { value: 'keep', label: t('settings.launchBehavior.keep') },
+                  { value: 'minimize', label: t('settings.launchBehavior.minimize') },
+                  { value: 'hide', label: t('settings.launchBehavior.hide') },
+                ]}
+                onValueChange={(value) => patch({ launcherOnGameStart: value as Settings['launcherOnGameStart'] })}
+              />
+            </Field>
             <label className="flex items-center justify-between text-xs">
               {t('settings.autoJava')}
               <Switch checked={draft.autoUpdateJava} onCheckedChange={(value) => patch({ autoUpdateJava: value })} />

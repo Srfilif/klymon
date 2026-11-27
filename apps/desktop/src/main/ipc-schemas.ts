@@ -101,6 +101,8 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
   'content:remove': z.object({ id: z.string().uuid() }).strict(),
   'content:toggle': z.object({ id: z.string().uuid(), enabled: z.boolean() }).strict(),
   'content:pin': z.object({ id: z.string().uuid(), pinned: z.boolean() }).strict(),
+  'content:check-updates': z.object({ instanceId: zInstanceId }).strict(),
+  'content:update': z.object({ id: z.string().uuid() }).strict(),
   'content:import-file': z.object({ instanceId: zInstanceId, kind: z.enum(['mod', 'resourcepack', 'shader']) }).strict(),
   'content:install-modpack': z
     .object({
@@ -165,6 +167,11 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
   'platform:register': z
     .object({ username: z.string().min(3).max(20), email: z.string().email().max(320), password: z.string().min(8).max(128) })
     .strict(),
+  'platform:update-profile': z.object({ bio: z.string().trim().max(280).nullable() }).strict(),
+  'platform:link-minecraft': z.object({ accountId: zAccountId }).strict(),
+  'platform:unlink-minecraft': z.object({ id: z.string().uuid() }).strict(),
+  'platform:request-password-reset': z.object({ email: z.string().email().max(320) }).strict(),
+  'platform:reset-password': z.object({ token: z.string().min(8).max(256), newPassword: z.string().min(8).max(128) }).strict(),
 
   'client:install': z.object({ mcVersion: z.enum(KLYMON_CLIENT_VERSIONS).optional() }).strict(),
 

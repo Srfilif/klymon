@@ -64,6 +64,13 @@ const SYNC_TICK_MS = 30_000;
 /** Absurd durations are ignored rather than committed. */
 const MAX_TRACKED_SECONDS = 12 * 3600;
 
+export interface GameLifecycleHooks {
+  /** Fired once the game process is running (window policy is applied here). */
+  onGameStart?: () => void;
+  /** Fired when the game process exits, whatever the exit code. */
+  onGameExit?: (code: number | null) => void;
+}
+
 export class GameService {
   private state: LaunchState = {
     instanceId: null,
@@ -77,8 +84,14 @@ export class GameService {
   private child: import('node:child_process').ChildProcess | null = null;
   private startedAt: number | null = null;
   private session: TrackedSession | null = null;
+  private lifecycle: GameLifecycleHooks = {};
 
   constructor(private readonly deps: GameServiceDeps) {}
+
+  /** Window/UI hooks, wired by the app entry point (the service owns no windows). */
+  setLifecycleHooks(hooks: GameLifecycleHooks): void {
+    this.lifecycle = hooks;
+  }
 
   getState(): LaunchState {
     return this.state;
@@ -270,6 +283,7 @@ export class GameService {
           this.deps.emit('game:log', { instanceId, line });
         },
         onExit: (code) => {
+          this.lifecycle.onGameExit?.(code);
           const seconds = this.stopSession();
           this.deps.instances.recordLaunch(instanceId, seconds);
           this.deps.instanceRepo.update(instanceId, { lastPlayedAt: new Date().toISOString() });
@@ -316,6 +330,7 @@ export class GameService {
       pid,
       startedAt: new Date().toISOString(),
     });
+    this.lifecycle.onGameStart?.();
     this.deps.activity.add({
       id: randomUUID(),
       kind: 'launch',

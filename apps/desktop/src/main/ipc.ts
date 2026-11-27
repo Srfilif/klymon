@@ -280,11 +280,9 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
     return result;
   });
   handle('instances:launch', async ({ id }) => {
-    const result = await context.game.launch(id);
-    if (context.settings.get().closeLauncherOnGameStart) {
-      BrowserWindow.getFocusedWindow()?.minimize();
-    }
-    return result;
+    // Window policy (keep/minimize/hide) is applied by the game lifecycle
+    // hooks in index.ts, so client:launch behaves the same way.
+    return context.game.launch(id);
   });
   handle('instances:kill', () => context.game.kill());
   handle('instances:open-folder', ({ id }) => {
@@ -355,6 +353,11 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
   });
   handle('content:toggle', ({ id, enabled }) => context.content.toggle(id, enabled));
   handle('content:pin', ({ id, pinned }) => context.content.setPinned(id, pinned));
+  handle('content:check-updates', ({ instanceId }) => context.content.checkUpdates(instanceId));
+  handle('content:update', async ({ id }) => {
+    await context.content.update(id);
+    context.emit('data:changed', { scope: 'content' });
+  });
   handle('content:import-file', async ({ instanceId, kind }) => {
     const picked = await showOpenDialog({
       title: 'Import file',
@@ -554,6 +557,24 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
   handle('platform:login', ({ identifier, password }) => context.platform.login(identifier, password));
   handle('platform:register', ({ username, email, password }) => context.platform.register(username, email, password));
   handle('platform:logout', () => context.platform.logout());
+  handle('platform:me', () => context.platform.me());
+  handle('platform:update-profile', ({ bio }) => context.platform.updateProfile(bio));
+  handle('platform:minecraft', () => context.platform.minecraftLinks());
+  handle('platform:link-minecraft', async ({ accountId }) => {
+    const account = context.accounts.get(accountId);
+    // Microsoft accounts contribute their access token so the API can verify
+    // ownership against Mojang; offline profiles link unverified by name.
+    const minecraftAccessToken = account.type === 'microsoft' ? await context.accounts.minecraftToken(accountId) : null;
+    return context.platform.linkMinecraft({
+      uuid: account.uuid,
+      username: account.name,
+      ...(minecraftAccessToken ? { minecraftAccessToken } : {}),
+    });
+  });
+  handle('platform:unlink-minecraft', ({ id }) => context.platform.unlinkMinecraft(id));
+  handle('platform:request-verification', () => context.platform.requestVerification());
+  handle('platform:request-password-reset', ({ email }) => context.platform.requestPasswordReset(email));
+  handle('platform:reset-password', ({ token, newPassword }) => context.platform.resetPassword(token, newPassword));
 
   handle('sync:status', () => context.sync.status());
   handle('sync:profiles', () => context.sync.profiles());

@@ -36,10 +36,10 @@ export class UsersController {
     return this.users.updateProfile(req.user.id, body);
   }
 
-  @Get(':username')
+  @Get(':identifier')
   @Version('1')
-  async publicProfile(@Param('username') username: string) {
-    const profile = await this.users.getPublicProfile(username);
+  async publicProfile(@Param('identifier') identifier: string) {
+    const profile = await this.users.getPublicProfile(identifier);
     if (!profile) throw new NotFoundException('User not found.');
     return profile;
   }

@@ -6,6 +6,7 @@ import type {
   ContentProjectType,
   ContentSearchResult,
   ContentSource,
+  ContentUpdate,
   ContentVersion,
   CosmeticModel,
   CrashDiagnosis,
@@ -26,6 +27,8 @@ import type {
   MinecraftVersionSummary,
   MusicTrack,
   NewsItem,
+  PlatformMinecraftLinkModel,
+  PlatformProfileModel,
   PlatformStatusModel,
   Playlist,
   ProgressionProfileModel,
@@ -111,6 +114,8 @@ export const IPC_CHANNELS = [
   'content:remove',
   'content:toggle',
   'content:pin',
+  'content:check-updates',
+  'content:update',
   'content:import-file',
   'content:install-modpack',
   'content:export-mrpack',
@@ -168,6 +173,14 @@ export const IPC_CHANNELS = [
   'platform:login',
   'platform:register',
   'platform:logout',
+  'platform:me',
+  'platform:update-profile',
+  'platform:minecraft',
+  'platform:link-minecraft',
+  'platform:unlink-minecraft',
+  'platform:request-verification',
+  'platform:request-password-reset',
+  'platform:reset-password',
   'sync:status',
   'sync:profiles',
   'sync:select-profile',
@@ -292,6 +305,8 @@ export interface IpcContract {
   'content:remove': { req: { id: string }; res: void };
   'content:toggle': { req: { id: string; enabled: boolean }; res: InstalledContent };
   'content:pin': { req: { id: string; pinned: boolean }; res: InstalledContent };
+  'content:check-updates': { req: { instanceId: z.infer<typeof zInstanceId> }; res: ContentUpdate[] };
+  'content:update': { req: { id: string }; res: void };
   'content:import-file': { req: { instanceId: z.infer<typeof zInstanceId>; kind: 'mod' | 'resourcepack' | 'shader' }; res: InstalledContent | null };
   'content:install-modpack': { req: { source: ContentSource; projectId: string; versionId?: string | null; name?: string }; res: { instanceId: string; name: string; files: number; skipped: number } };
   'content:export-mrpack': { req: { instanceId: z.infer<typeof zInstanceId> }; res: string };
@@ -349,6 +364,14 @@ export interface IpcContract {
   'platform:login': { req: { identifier: string; password: string }; res: { username: string } };
   'platform:register': { req: { username: string; email: string; password: string }; res: { username: string } };
   'platform:logout': { req: void; res: void };
+  'platform:me': { req: void; res: PlatformProfileModel | null };
+  'platform:update-profile': { req: { bio: string | null }; res: PlatformProfileModel };
+  'platform:minecraft': { req: void; res: PlatformMinecraftLinkModel[] };
+  'platform:link-minecraft': { req: { accountId: string }; res: PlatformMinecraftLinkModel };
+  'platform:unlink-minecraft': { req: { id: string }; res: void };
+  'platform:request-verification': { req: void; res: { alreadyVerified: boolean } };
+  'platform:request-password-reset': { req: { email: string }; res: { requested: boolean } };
+  'platform:reset-password': { req: { token: string; newPassword: string }; res: { reset: boolean } };
   'sync:status': { req: void; res: SyncDocStatusModel[] };
   'sync:profiles': { req: void; res: SyncProfileModel[] };
   'sync:select-profile': { req: { profileId: string | null }; res: Settings };

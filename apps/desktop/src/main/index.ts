@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { LauncherLogger, LauncherPaths } from '@klymon/core';
-import { broadcast, createAppContext, resolveDataDirectory } from './services/context';
+import { broadcast, createAppContext, resolveDataDirectory, setUiSuspended } from './services/context';
 import { registerAssetProtocols, registerSchemes } from './protocols';
 import { hardenSession, secureWindow } from './security';
 import { registerIpcHandlers } from './ipc';
@@ -40,6 +40,9 @@ function createWindow(): BrowserWindow {
       webSecurity: true,
       spellcheck: false,
       devTools: isDev,
+      // A hidden/minimized window must cost ~0 CPU: throttle timers and skip
+      // rendering while the game runs (explicit; Electron defaults to true).
+      backgroundThrottling: true,
     },
   });
 
@@ -86,11 +89,42 @@ async function bootstrap(): Promise<void> {
     mainWindow = null;
   });
 
+  // Low-resource mode while playing: the window goes away (minimize/hide) and
+  // high-volume UI pushes pause. The 30 s session tick and the log file keep
+  // running so progression stays accurate; the window is restored on exit.
+  let windowTouchedByLaunch = false;
+  context.game.setLifecycleHooks({
+    onGameStart: () => {
+      const window = mainWindow;
+      if (!window || window.isDestroyed()) return;
+      const behavior = context.settings.get().launcherOnGameStart;
+      if (behavior === 'keep') return;
+      windowTouchedByLaunch = true;
+      setUiSuspended(true);
+      if (behavior === 'hide') window.hide();
+      else window.minimize();
+      logger.info('app', `Game running — launcher window ${behavior === 'hide' ? 'hidden' : 'minimized'} to save resources.`);
+    },
+    onGameExit: () => {
+      setUiSuspended(false);
+      const shouldRestore = windowTouchedByLaunch;
+      windowTouchedByLaunch = false;
+      const window = mainWindow;
+      if (!shouldRestore || !window || window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      if (!window.isVisible()) window.show();
+      window.focus();
+    },
+  });
+
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
+    // The window may be hidden by the low-resource mode: reopening Klymon
+    // must bring it back even mid-game.
+    if (!mainWindow.isVisible()) mainWindow.show();
     mainWindow.focus();
   });
 

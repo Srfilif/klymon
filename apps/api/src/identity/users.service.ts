@@ -36,6 +36,7 @@ function toPublic(row: PublicRow): PublicUser {
 }
 
 export interface PublicProfile {
+  id: string;
   username: string;
   bio: string | null;
   createdAt: Date;
@@ -91,10 +92,18 @@ export class UsersService {
     return toPublic(row);
   }
 
-  async getPublicProfile(username: string): Promise<PublicProfile | null> {
+  /**
+   * Public profile by username or by user id (UUID). The launcher share link
+   * carries the username, but accepting the id keeps old links working and
+   * lets users share either value.
+   */
+  async getPublicProfile(identifier: string): Promise<PublicProfile | null> {
+    const trimmed = identifier.trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
     const row = await this.prisma.user.findUnique({
-      where: { username },
+      where: isUuid ? { id: trimmed } : { username: trimmed },
       select: {
+        id: true,
         username: true,
         bio: true,
         createdAt: true,
@@ -103,6 +112,7 @@ export class UsersService {
     });
     if (!row) return null;
     return {
+      id: row.id,
       username: row.username,
       bio: row.bio,
       createdAt: row.createdAt,

@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { AppProvider, useApp } from './lib/app-context';
+import { PlatformProvider } from './lib/platform';
 import { MusicProvider } from './lib/music-context';
 import { Shell } from './components/layout/Shell';
 import { Spinner } from './components/ui/misc';
@@ -68,9 +69,11 @@ export function App(): React.JSX.Element {
   return (
     <I18nProvider>
       <AppProvider>
-        <MusicProvider>
-          <Gate />
-        </MusicProvider>
+        <PlatformProvider>
+          <MusicProvider>
+            <Gate />
+          </MusicProvider>
+        </PlatformProvider>
       </AppProvider>
     </I18nProvider>
   );

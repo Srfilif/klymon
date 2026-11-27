@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { PageHeader, Progress, Section, Spinner } from '../components/ui/misc';
+import { KlymonGate } from '../components/klymon/KlymonGate';
 
 interface QuestGroups {
   daily: QuestStateModel[];
@@ -64,6 +65,8 @@ export function QuestsPage(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('prog.quests.title')} subtitle={t('prog.quests.subtitle')} />
+
+      <KlymonGate />
 
       <Card className="border-warning/30">
         <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">

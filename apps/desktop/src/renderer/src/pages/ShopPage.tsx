@@ -9,6 +9,7 @@ import { cn } from '../lib/utils';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { EmptyState, PageHeader, Spinner } from '../components/ui/misc';
+import { KlymonGate } from '../components/klymon/KlymonGate';
 import { CosmeticCard } from '../components/progression/CosmeticCard';
 
 const SLOTS = ['all', 'cape', 'wings', 'hat', 'particles', 'aura', 'trail', 'pet', 'emote', 'entrance', 'profile'] as const;
@@ -64,6 +65,8 @@ export function ShopPage(): React.JSX.Element {
           </div>
         }
       />
+
+      <KlymonGate />
 
       <div className="flex flex-wrap items-center gap-1.5">
         {SLOTS.map((entry) => (

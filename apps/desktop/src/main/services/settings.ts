@@ -28,7 +28,7 @@ export class SettingsService {
       backgroundImage: null,
       dataDirectory: options.paths.root,
       defaultGameDirectory: null,
-      closeLauncherOnGameStart: false,
+      launcherOnGameStart: 'minimize',
       showLogConsole: true,
       maxConcurrentDownloads: 6,
       defaultMemoryMb: 4096,
@@ -52,6 +52,14 @@ export class SettingsService {
   private load(): Settings {
     const stored = this.options.repo.readAll();
     const settings: Settings = { ...this.defaults };
+    // Migrate the legacy boolean (true = minimize, false = keep) once.
+    if (!('launcherOnGameStart' in stored) && 'closeLauncherOnGameStart' in stored) {
+      try {
+        settings.launcherOnGameStart = JSON.parse(stored['closeLauncherOnGameStart'] as string) === true ? 'minimize' : 'keep';
+      } catch {
+        // Keep the default; the stored value was unreadable anyway.
+      }
+    }
     for (const [key, raw] of Object.entries(stored)) {
       if (!(key in this.defaults)) continue;
       const typedKey = key as keyof Settings;

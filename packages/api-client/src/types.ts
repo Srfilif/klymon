@@ -57,6 +57,7 @@ export interface WalletEntry {
 }
 
 export interface PublicProfile {
+  id: string;
   username: string;
   bio: string | null;
   createdAt: string;

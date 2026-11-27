@@ -30,7 +30,7 @@ export const zSettingsPatch = z
     backgroundImage: z.string().nullable(),
     dataDirectory: z.string().min(1),
     defaultGameDirectory: z.string().nullable(),
-    closeLauncherOnGameStart: z.boolean(),
+    launcherOnGameStart: z.enum(['keep', 'minimize', 'hide']),
     showLogConsole: z.boolean(),
     maxConcurrentDownloads: z.number().int().min(1).max(32),
     defaultMemoryMb: z.number().int().min(512).max(65536),
