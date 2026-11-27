@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentVersion } from '@klymon/shared-types';
-import { ContentManager, CurseForgeClient } from '@klymon/mod-manager';
+import { ContentManager, CurseForgeClient, curseForgeHtmlToText } from '@klymon/mod-manager';
 
 function file(overrides: Record<string, unknown> = {}) {
   return {
@@ -80,5 +80,23 @@ describe('curseforge blocked auto-resolution', () => {
   it('refuses with a clear error when every version is blocked', async () => {
     const manager = managerWith([version({ id: 'b1', downloadUrl: null, blocked: true, blockedReason: 'no third-party' })]);
     await expect(manager.resolveVersion(target, 'curseforge', '456', null, 'mod')).rejects.toThrowError(/third-party|manual/i);
+  });
+});
+
+describe('curseforge description text', () => {
+  it('strips tags, drops scripts and decodes entities', () => {
+    const text = curseForgeHtmlToText(
+      '<h1>Cool Mod</h1><p>Does <strong>things</strong> &amp; stuff.</p><script>alert(1)</script><style>p{}</style><ul><li>one</li><li>two</li></ul>',
+    );
+    expect(text).not.toMatch(/<[^>]+>/);
+    expect(text).not.toContain('alert(1)');
+    expect(text).toContain('Cool Mod');
+    expect(text).toContain('Does things & stuff.');
+    expect(text).toContain('one');
+    expect(text).toContain('two');
+  });
+
+  it('returns an empty string for empty input', () => {
+    expect(curseForgeHtmlToText('')).toBe('');
   });
 });

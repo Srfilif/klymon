@@ -80,6 +80,13 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
     .strict(),
 
   'content:search': zContentSearch,
+  'content:project': z
+    .object({
+      source: z.enum(['modrinth', 'curseforge']),
+      projectId: z.string().min(1).max(64),
+      projectType: z.enum(['mod', 'resourcepack', 'shader', 'modpack', 'datapack']),
+    })
+    .strict(),
   'content:versions': z
     .object({
       source: z.enum(['modrinth', 'curseforge']),

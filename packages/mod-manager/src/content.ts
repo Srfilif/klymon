@@ -18,9 +18,11 @@ import {
 import type { ContentRepository } from '@klymon/database';
 import type { DownloadManager } from '@klymon/download-manager';
 import type {
+  ContentProjectDetail,
   ContentProjectType,
   ContentSearchResult,
   ContentSource,
+  ContentUpdate,
   ContentVersion,
   InstalledContent,
   LoaderType,
@@ -102,6 +104,11 @@ function toInstalled(record: {
   };
 }
 
+type UpdatableKind = 'mod' | 'resourcepack' | 'shader';
+const isUpdatable = (kind: string): boolean => kind === 'mod' || kind === 'resourcepack' || kind === 'shader';
+// shortcut: source is not stored per row; CurseForge downloads are recognised by their CDN host, upgrade by adding a source column.
+const sourceOf = (url: string | null): ContentSource => (url && /forgecdn\.net/i.test(url) ? 'curseforge' : 'modrinth');
+
 export class ContentManager {
   private readonly modrinth: ModrinthClient;
   private readonly curseforge: CurseForgeClient;
@@ -119,6 +126,11 @@ export class ContentManager {
   async versions(source: ContentSource, projectId: string, options: ContentVersionQuery): Promise<ContentVersion[]> {
     if (source === 'curseforge') return this.curseforge.versions(projectId, options);
     return this.modrinth.versions(projectId, options);
+  }
+
+  async projectDetail(source: ContentSource, projectId: string, projectType: ContentProjectType): Promise<ContentProjectDetail> {
+    if (source === 'curseforge') return this.curseforge.projectDetail(projectId, projectType);
+    return this.modrinth.projectDetail(projectId);
   }
 
   async install(input: ContentInstallInput): Promise<void> {
@@ -278,6 +290,34 @@ export class ContentManager {
     if (!record) throw notFound(`Content ${id} is not installed.`);
     this.options.content.setPinned(id, pinned);
     return toInstalled({ ...record, pinned });
+  }
+
+  /** Latest compatible version per unpinned, project-linked mod/pack. Per-item lookup failures are skipped. */
+  async checkUpdates(instanceId: string): Promise<ContentUpdate[]> {
+    const target = await this.options.resolveInstance(instanceId);
+    const rows = this.options.content.list(instanceId).filter((row) => row.projectId && !row.pinned && isUpdatable(row.kind));
+    const found = await Promise.all(
+      rows.map(async (row): Promise<ContentUpdate | null> => {
+        try {
+          const latest = await this.resolveVersion(target, sourceOf(row.sourceUrl), row.projectId!, null, row.kind as UpdatableKind);
+          if (!latest.downloadUrl || latest.id === row.versionId) return null;
+          return { id: row.id, projectId: row.projectId!, title: row.title, currentVersion: row.versionNumber, newVersion: latest.versionNumber };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return found.filter((entry): entry is ContentUpdate => entry !== null);
+  }
+
+  /** Replaces one installed item with its latest compatible version. */
+  async update(id: string): Promise<void> {
+    const row = this.options.content.findById(id);
+    if (!row?.projectId) throw notFound(`Content ${id} is not installed or has no project link.`);
+    if (row.pinned) throw new LauncherError('FORBIDDEN', 'This item is pinned; unpin it before updating.');
+    if (!isUpdatable(row.kind)) throw new LauncherError('UNSUPPORTED', `Cannot update content of kind "${row.kind}".`);
+    const target = await this.options.resolveInstance(row.instanceId);
+    await this.installResolved(target, sourceOf(row.sourceUrl), row.projectId, null, row.kind as UpdatableKind, new Set<string>(), 0);
   }
 
   async importFile(input: { instanceId: string; kind: 'mod' | 'resourcepack' | 'shader'; filePath: string }): Promise<InstalledContent> {

@@ -3,6 +3,7 @@ import type {
   Account,
   ActivityEntry,
   ClientStatus,
+  ContentProjectDetail,
   ContentProjectType,
   ContentSearchResult,
   ContentSource,
@@ -108,6 +109,7 @@ export const IPC_CHANNELS = [
   'loaders:versions',
   'loaders:install',
   'content:search',
+  'content:project',
   'content:versions',
   'content:install',
   'content:installed',
@@ -299,6 +301,7 @@ export interface IpcContract {
   'loaders:versions': { req: { loaderType: z.infer<typeof zLoaderType>; mcVersion: z.infer<typeof zMinecraftVersionId> }; res: LoaderVersionOption[] };
   'loaders:install': { req: { instanceId: z.infer<typeof zInstanceId>; loaderType: z.infer<typeof zLoaderType>; loaderVersion?: string | null }; res: VersionInstallResult };
   'content:search': { req: z.infer<typeof zContentSearch>; res: ContentSearchResult };
+  'content:project': { req: { source: ContentSource; projectId: string; projectType: ContentProjectType }; res: ContentProjectDetail };
   'content:versions': { req: { source: ContentSource; projectId: string; gameVersion?: string | null; loader?: LoaderType | null }; res: ContentVersion[] };
   'content:install': { req: { instanceId: z.infer<typeof zInstanceId>; source: ContentSource; projectId: string; versionId?: string | null; kind: ContentProjectType }; res: void };
   'content:installed': { req: { instanceId: z.infer<typeof zInstanceId>; kind?: 'mod' | 'resourcepack' | 'shader' | 'modpack' }; res: InstalledContent[] };

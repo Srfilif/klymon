@@ -1,5 +1,5 @@
 import { fetchJson, LauncherError, USER_AGENT } from '@klymon/core';
-import type { ContentProject, ContentSearchResult, ContentVersion } from '@klymon/shared-types';
+import type { ContentProject, ContentProjectDetail, ContentSearchResult, ContentVersion } from '@klymon/shared-types';
 import type { ContentSearchQuery, ContentVersionQuery } from './curseforge';
 
 const MODRINTH_BASE = 'https://api.modrinth.com/v2';
@@ -47,6 +47,7 @@ interface ModrinthProject {
   slug: string;
   title: string;
   description: string;
+  body?: string;
   team: string;
   icon_url: string | null;
   downloads: number;
@@ -55,6 +56,13 @@ interface ModrinthProject {
   license: string | { name?: string; id?: string };
   project_type: ContentProject['projectType'];
   updated: string;
+  gallery?: Array<{ url: string; title?: string | null; description?: string | null }>;
+  issues_url?: string | null;
+  source_url?: string | null;
+  wiki_url?: string | null;
+  discord_url?: string | null;
+  client_side?: string;
+  server_side?: string;
 }
 
 interface ModrinthVersion {
@@ -116,18 +124,50 @@ export class ModrinthClient {
   }
 
   async project(idOrSlug: string): Promise<ContentProject> {
+    const detail = await this.projectDetail(idOrSlug);
+    return {
+      source: detail.source,
+      id: detail.id,
+      slug: detail.slug,
+      title: detail.title,
+      description: detail.description,
+      author: detail.author,
+      iconUrl: detail.iconUrl,
+      downloads: detail.downloads,
+      follows: detail.follows,
+      categories: detail.categories,
+      license: detail.license,
+      projectUrl: detail.projectUrl,
+      updatedAt: detail.updatedAt,
+      projectType: detail.projectType,
+    };
+  }
+
+  async projectDetail(idOrSlug: string): Promise<ContentProjectDetail> {
     const project = await fetchJson<ModrinthProject>(`${this.base}/project/${encodeURIComponent(idOrSlug)}`, {
       headers: { 'User-Agent': USER_AGENT },
       timeoutMs: 20_000,
     });
     const license = typeof project.license === 'string' ? project.license : (project.license.name ?? project.license.id ?? 'unknown');
+    // The team id is not a display name: resolve the first owner's username.
+    let author = project.team;
+    try {
+      const members = await fetchJson<Array<{ user?: { username?: string }; role?: string }>>(
+        `${this.base}/team/${encodeURIComponent(project.team)}/members`,
+        { headers: { 'User-Agent': USER_AGENT }, timeoutMs: 10_000 },
+      );
+      const owner = members.find((member) => member.role === 'Owner') ?? members[0];
+      if (owner?.user?.username) author = owner.user.username;
+    } catch {
+      // Non-fatal: the search hit already carries a display name.
+    }
     return {
       source: 'modrinth',
       id: project.id,
       slug: project.slug,
       title: project.title,
       description: project.description,
-      author: project.team,
+      author,
       iconUrl: project.icon_url,
       downloads: project.downloads,
       follows: project.followers,
@@ -136,6 +176,18 @@ export class ModrinthClient {
       projectUrl: projectUrl(project.project_type, project.slug),
       updatedAt: project.updated,
       projectType: project.project_type,
+      body: project.body ?? '',
+      bodyFormat: 'markdown',
+      gallery: (project.gallery ?? [])
+        .filter((image) => typeof image.url === 'string' && image.url.startsWith('https://'))
+        .slice(0, 24)
+        .map((image) => ({ url: image.url, title: image.title ?? null, description: image.description ?? null })),
+      issuesUrl: project.issues_url ?? null,
+      sourceUrl: project.source_url ?? null,
+      wikiUrl: project.wiki_url ?? null,
+      discordUrl: project.discord_url ?? null,
+      clientSide: project.client_side ?? null,
+      serverSide: project.server_side ?? null,
     };
   }
 

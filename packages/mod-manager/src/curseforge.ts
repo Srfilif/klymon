@@ -1,5 +1,5 @@
 import { fetchJson, LauncherError, USER_AGENT } from '@klymon/core';
-import type { ContentProject, ContentProjectType, ContentSearchResult, ContentVersion } from '@klymon/shared-types';
+import type { ContentProject, ContentProjectDetail, ContentProjectType, ContentSearchResult, ContentVersion } from '@klymon/shared-types';
 
 const CURSEFORGE_BASE = 'https://api.curseforge.com/v1';
 const MINECRAFT_GAME_ID = 432;
@@ -41,8 +41,29 @@ interface CurseForgeMod {
   logo?: { thumbnailUrl?: string; url?: string };
   downloadCount: number;
   categories?: Array<{ name: string }>;
-  links?: { websiteUrl?: string };
+  links?: { websiteUrl?: string; wikiUrl?: string | null; issuesUrl?: string | null; sourceUrl?: string | null };
   dateModified: string;
+  screenshots?: Array<{ url?: string; title?: string; description?: string; thumbnailUrl?: string }>;
+}
+
+/**
+ * CurseForge descriptions are raw HTML. The renderer never gets markup from
+ * here: tags are stripped to plain text so the detail page needs no sanitizer.
+ */
+export function curseForgeHtmlToText(html: string): string {
+  return html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(br|p|div|li|h[1-6]|tr)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 60_000);
 }
 
 interface CurseForgeFile {
@@ -106,6 +127,40 @@ export class CurseForgeClient {
       timeoutMs: 20_000,
     });
     return this.mapMod(response.data, 'mod');
+  }
+
+  async projectDetail(id: string, projectType: ContentProjectType = 'mod'): Promise<ContentProjectDetail> {
+    const response = await fetchJson<{ data: CurseForgeMod }>(`${CURSEFORGE_BASE}/mods/${encodeURIComponent(id)}`, {
+      headers: this.headers(),
+      timeoutMs: 20_000,
+    });
+    const mod = response.data;
+    const base = this.mapMod(mod, projectType);
+    let body = '';
+    try {
+      const description = await fetchJson<{ data?: string }>(`${CURSEFORGE_BASE}/mods/${encodeURIComponent(id)}/description`, {
+        headers: this.headers(),
+        timeoutMs: 20_000,
+      });
+      if (typeof description.data === 'string') body = curseForgeHtmlToText(description.data);
+    } catch {
+      // The page still works with the summary when the description fails.
+    }
+    return {
+      ...base,
+      body,
+      bodyFormat: 'text',
+      gallery: (mod.screenshots ?? [])
+        .map((shot) => ({ url: shot.url ?? shot.thumbnailUrl ?? '', title: shot.title ?? null, description: shot.description ?? null }))
+        .filter((shot) => shot.url.startsWith('https://'))
+        .slice(0, 24),
+      issuesUrl: mod.links?.issuesUrl ?? null,
+      sourceUrl: mod.links?.sourceUrl ?? null,
+      wikiUrl: mod.links?.wikiUrl ?? null,
+      discordUrl: null,
+      clientSide: null,
+      serverSide: null,
+    };
   }
 
   async versions(projectId: string, options: ContentVersionQuery = {}): Promise<ContentVersion[]> {

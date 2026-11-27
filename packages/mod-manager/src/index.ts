@@ -1,4 +1,4 @@
-export { CurseForgeClient, type ContentSearchQuery, type ContentVersionQuery } from './curseforge';
+export { CurseForgeClient, curseForgeHtmlToText, type ContentSearchQuery, type ContentVersionQuery } from './curseforge';
 export { ModrinthClient, modrinthLoader } from './modrinth';
 export {
   ContentManager,

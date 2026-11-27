@@ -13,6 +13,7 @@ import { QuestsPage } from './pages/QuestsPage';
 import { VersionsPage } from './pages/VersionsPage';
 import { InstancesPage } from './pages/InstancesPage';
 import { ModsPage, ModpacksPage, ResourcePacksPage, ShadersPage } from './pages/ContentPages';
+import { ContentDetailPage } from './pages/ContentDetailPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { SkinsPage } from './pages/SkinsPage';
 import { MusicPage } from './pages/MusicPage';
@@ -52,6 +53,7 @@ function Gate(): React.JSX.Element {
           <Route path="modpacks" element={<ModpacksPage />} />
           <Route path="resourcepacks" element={<ResourcePacksPage />} />
           <Route path="shaders" element={<ShadersPage />} />
+          <Route path="content/:kind/:source/:projectId" element={<ContentDetailPage />} />
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="skins" element={<SkinsPage />} />
           <Route path="music" element={<MusicPage />} />

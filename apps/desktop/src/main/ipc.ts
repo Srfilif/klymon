@@ -339,6 +339,7 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
 
   // ── Content ────────────────────────────────────────────────────────────────
   handle('content:search', (query) => context.content.search(query));
+  handle('content:project', ({ source, projectId, projectType }) => context.content.projectDetail(source, projectId, projectType));
   handle('content:versions', ({ source, projectId, gameVersion, loader }) =>
     context.content.versions(source, projectId, { gameVersion: gameVersion ?? null, loader: loader ?? null }),
   );

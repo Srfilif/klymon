@@ -302,6 +302,27 @@ export interface ContentSearchResult {
   limit: number;
 }
 
+export interface ContentGalleryImage {
+  url: string;
+  title: string | null;
+  description: string | null;
+}
+
+/** Full project detail for the marketplace detail page. */
+export interface ContentProjectDetail extends ContentProject {
+  /** Long description: markdown (Modrinth) or plain text (CurseForge, tags stripped). */
+  body: string;
+  bodyFormat: 'markdown' | 'text';
+  gallery: ContentGalleryImage[];
+  issuesUrl: string | null;
+  sourceUrl: string | null;
+  wikiUrl: string | null;
+  discordUrl: string | null;
+  /** Modrinth environment support; null when the source does not report it. */
+  clientSide: string | null;
+  serverSide: string | null;
+}
+
 export interface InstalledContent {
   id: string;
   instanceId: string;

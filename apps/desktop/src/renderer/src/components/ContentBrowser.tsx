@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Package, Pin, PinOff, Search, Trash2 } from 'lucide-react';
-import type { ContentProject, ContentProjectType, ContentSearchResult, ContentSource, ContentVersion, InstalledContent } from '@klymon/shared-types';
+import { ArrowUpCircle, Download, ExternalLink, Eye, Package, Pin, PinOff, RefreshCw, Search, Trash2 } from 'lucide-react';
+import type { ContentProject, ContentProjectType, ContentSearchResult, ContentSource, ContentUpdate, ContentVersion, InstalledContent } from '@klymon/shared-types';
 import { invoke, useAsync, errorMessage } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { useI18n } from '../lib/i18n';
@@ -84,6 +84,39 @@ export function ContentBrowser({
     () => (activeInstance ? invoke('content:installed', { instanceId: activeInstance.id, kind: KIND_FOR_TYPE[projectType] }) : Promise.resolve([])),
     [activeInstance?.id, projectType],
   );
+
+  const [updates, setUpdates] = useState<ContentUpdate[]>([]);
+  const [updating, setUpdating] = useState(false);
+  useEffect(() => setUpdates([]), [activeInstance?.id, projectType]);
+
+  const checkUpdates = async (): Promise<void> => {
+    if (!activeInstance) return;
+    setUpdating(true);
+    try {
+      const found = await invoke('content:check-updates', { instanceId: activeInstance.id });
+      setUpdates(found);
+      toast(found.length ? t('content.updatesFound', { count: found.length }) : t('content.upToDate'), 'success');
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const applyUpdates = async (ids: string[]): Promise<void> => {
+    setUpdating(true);
+    try {
+      for (const id of ids) {
+        await invoke('content:update', { id });
+        setUpdates((current) => current.filter((entry) => entry.id !== id));
+      }
+      installed.reload();
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   useEffect(() => {
     if (!selected) return;
@@ -202,7 +235,12 @@ export function ContentBrowser({
                   <div className="size-11 shrink-0 rounded-md bg-muted" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{project.title}</p>
+                  <Link
+                    to={`/content/${projectType}/${project.source}/${encodeURIComponent(project.source === 'modrinth' ? (project.slug ?? project.id) : project.id)}`}
+                    className="focus-ring block truncate text-sm font-semibold hover:text-primary hover:underline"
+                  >
+                    {project.title}
+                  </Link>
                   <p className="truncate text-[11px] text-muted-foreground">
                     {t('content.by')} {project.author} · {formatCount(project.downloads)} ↓
                   </p>
@@ -212,9 +250,18 @@ export function ContentBrowser({
               <p className="line-clamp-3 text-[11px] text-muted-foreground">{project.description}</p>
               <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                 <span className="truncate text-[10px] text-muted-foreground">{project.categories.slice(0, 2).join(' · ')}</span>
-                <Button size="sm" onClick={() => setSelected(project)} disabled={projectType !== 'modpack' && !installTarget}>
-                  <Download className="size-3.5" /> {t('common.install')}
-                </Button>
+                <div className="flex shrink-0 gap-1.5">
+                  <Link
+                    to={`/content/${projectType}/${project.source}/${encodeURIComponent(project.source === 'modrinth' ? (project.slug ?? project.id) : project.id)}`}
+                    className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium hover:bg-muted"
+                    aria-label={`${t('content.detail.view')}: ${project.title}`}
+                  >
+                    <Eye className="size-3.5" /> {t('content.detail.view')}
+                  </Link>
+                  <Button size="sm" onClick={() => setSelected(project)} disabled={projectType !== 'modpack' && !installTarget}>
+                    <Download className="size-3.5" /> {t('common.install')}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -226,7 +273,17 @@ export function ContentBrowser({
           <CardContent className="p-4">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-sm font-semibold">{t('content.installedTitle')}</p>
-              <Badge variant="muted">{installed.data?.length ?? 0}</Badge>
+              <div className="flex items-center gap-1">
+                {updates.length > 0 ? (
+                  <Button size="sm" disabled={updating} onClick={() => void applyUpdates(updates.map((entry) => entry.id))}>
+                    <ArrowUpCircle className="size-3.5" /> {t('content.updateAll', { count: updates.length })}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" size="icon" disabled={updating} onClick={() => void checkUpdates()} aria-label={t('content.checkUpdates')} title={t('content.checkUpdates')}>
+                  <RefreshCw className={`size-3.5 ${updating ? 'animate-spin' : ''}`} />
+                </Button>
+                <Badge variant="muted">{installed.data?.length ?? 0}</Badge>
+              </div>
             </div>
             {(installed.data ?? []).length === 0 ? <p className="text-[11px] text-muted-foreground">{t('common.empty')}</p> : null}
             <div className="flex flex-col">
@@ -239,6 +296,18 @@ export function ContentBrowser({
                       {item.fileName} {item.versionNumber ? `· ${item.versionNumber}` : ''}
                     </p>
                   </div>
+                  {updates.find((entry) => entry.id === item.id) ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={updating}
+                      onClick={() => void applyUpdates([item.id])}
+                      aria-label={t('content.update')}
+                      title={`${t('content.update')} → ${updates.find((entry) => entry.id === item.id)?.newVersion}`}
+                    >
+                      <ArrowUpCircle className="size-3.5 text-primary" />
+                    </Button>
+                  ) : null}
                   <Switch
                     checked={item.enabled}
                     onCheckedChange={(enabled) => {
