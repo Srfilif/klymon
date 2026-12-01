@@ -1,10 +1,46 @@
 # Klymon Launcher
 
+[![CI](https://github.com/Srfilif/klymon/actions/workflows/ci.yml/badge.svg)](https://github.com/Srfilif/klymon/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![Node](https://img.shields.io/badge/node-%E2%89%A522.14-339933)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+[![Release](https://img.shields.io/github/v/release/Srfilif/klymon?include_prereleases)](https://github.com/Srfilif/klymon/releases)
+
 A modern Minecraft Java Edition launcher built with Electron, React and TypeScript. It installs and launches real Minecraft versions, installs real modloaders, manages isolated instances, and browses Modrinth content — no mock data and no dead buttons.
 
 <p align="center">
-  <img src="build/icon.png" width="120" alt="Klymon Launcher icon">
+  <img src="branding/banners/readme-banner.png" alt="Klymon Launcher">
 </p>
+
+> Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+
+**Stack:** Electron 45 · React 19 · TypeScript (strict) · SQLite · NestJS + Prisma + PostgreSQL · Vite · Vitest · GitHub Actions. pnpm monorepo: 5 apps, 18 packages, 40+ test suites.
+
+## Screenshots
+
+<!-- TODO: add docs/screenshots/{home,skins,dashboard}.png and a short GIF of a launch -->
+
+## Architecture at a glance
+
+```mermaid
+flowchart LR
+  UI[Renderer: React] -- typed IPC --> Main[Electron main]
+  Main --> Pkgs[packages/*: versions, modloaders, downloads, java, skins]
+  Main --> DB[(SQLite)]
+  Main -- HTTPS --> API[NestJS API]
+  API --> PG[(PostgreSQL)]
+  Web[Landing / Dashboard / Admin] --> API
+  Main --> MC[Minecraft process]
+```
+
+## Engineering highlights
+
+- SHA-1 verified, resumable, de-duplicated downloads (`packages/download-manager`).
+- Offline UUID reproduces Java's `nameUUIDFromBytes` exactly (`tests/offline-uuid.test.ts`).
+- Tokens encrypted with Electron `safeStorage`; strict CSP and hardened IPC/protocol handlers ([SECURITY.md](SECURITY.md)).
+- Signed addon bundles (`packages/addon-crypto`) and a sync engine for cloud saves.
+- Crash analyzer turns `latest.log` into actionable repairs instead of exit codes.
+- Opt-in end-to-end tests that install and boot real Minecraft against Mojang servers.
 
 ## What it does
 
@@ -14,7 +50,7 @@ A modern Minecraft Java Edition launcher built with Electron, React and TypeScri
 - **Modloaders** — Fabric, Quilt, LegacyFabric (meta API), Forge and NeoForge (official installers run headlessly). OptiFine is guided, not automated (see [FEATURES.md](FEATURES.md)).
 - **Isolated instances** — per-instance game directory, JVM memory/arguments, mods, resource packs, shaders, worlds, backups, export/import.
 - **Content** — Modrinth search/install for mods, resource packs and shaders; `.mrpack` modpack install and export; CurseForge with a user API key.
-- **Klymon Client** — a bundled Fabric 1.21.1 profile with 16 curated performance/PvP mods and its own Salwyrr-style UI: branded title screen, client settings, an addons screen for the built-in HUD, nine configurable HUD modules, toggle sprint/sneak and fullbright, plus a generated branding resource pack. Installed by default from onboarding and repairable/updatable from the Home card.
+- **Klymon Client** — a bundled Fabric 1.21.1 profile with 16 curated performance/PvP mods and its own custom UI: branded title screen, client settings, an addons screen for the built-in HUD, nine configurable HUD modules, toggle sprint/sneak and fullbright, plus a generated branding resource pack. Installed by default from onboarding and repairable/updatable from the Home card.
 - **Crash diagnosis** — when the game dies, Klymon reads the crash report or `latest.log`, explains the likely cause and offers repairs (memory, reinstall, logs) instead of a bare exit code.
 - **Skins** — 3D preview with capes and animations, PNG import, import another player's skin straight from Mojang, classic/slim models, rename/delete, and upload or reset on premium accounts.
 - **Quality of life** — news from Mojang's launcher content API, local music player, performance recommendations, onboarding wizard, Spanish/English UI, accessible components.
@@ -64,7 +100,7 @@ pnpm test:e2e:launch    # installs + boots Minecraft 1.5.2 with Mojang's Java 8 
 ## Packaging
 
 ```bash
-pnpm icon             # regenerate build/icon.png and build/icon.ico
+pnpm icon             # copy the brand icons from branding/app to build/
 pnpm package:win      # NSIS installer -> release/
 pnpm package:linux    # AppImage, deb, rpm (must run on Linux)
 pnpm package:mac      # dmg x64 + arm64 (must run on macOS)

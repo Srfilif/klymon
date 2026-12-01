@@ -100,7 +100,7 @@ Short records for choices that are expensive to reverse. Format: context → dec
 
 ## ADR-014 — Klymon Client is a curated profile, not a fork of the game
 
-**Context.** Salwyrr-style clients ship their own Java mods and custom menus. Building and distributing those traditionally requires a Gradle/Minecraft toolchain, mappings per version, and code-signing infrastructure that this project does not have.
+**Context.** Custom-menu clients ship their own Java mods and custom menus. Building and distributing those traditionally requires a Gradle/Minecraft toolchain, mappings per version, and code-signing infrastructure that this project does not have.
 
 **Decision.** Klymon Client is an instance profile: Fabric 1.21.1 with 16 Modrinth mods (performance, shaders, PvP conveniences), tuned memory and G1 flags, installed by default and repairable from the launcher. Slugs are resolved to stable Modrinth project ids so dependencies do not duplicate jars. On top of that it carries one first-party Fabric mod, `client-mod/` (`klymon-menu`), which adds a title-screen Klymon menu — see ADR-015 for why it is built without Gradle.
 

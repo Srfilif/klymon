@@ -17,7 +17,7 @@ Date: 2026-11-17. Scope: `C:\Dev\Mc` (klymon-launcher monorepo).
 | Packages | 14 × `@klymon/*` v0.1.0: auth, core, database, download, instance, java, mod, modloader, music, performance, progression, shared-types, skin, version |
 | Client mod | `client-mod/` klymon-menu 1.3.0, Fabric MC 1.21.1, Java 21, no-mixin, Gradle-free build |
 | Tests | `tests/` 24 vitest suites + helpers (17 at audit + 4 in M3 + 3 content suites in M4); e2e opt-in with real servers; `vitest.config.ts` node, 30 s timeout |
-| Scripts | `scripts/`: build-client-mod, e2e, smoke (CDP :9333), generate-icon, verify-client, verify-progression |
+| Scripts | `scripts/`: build-client-mod, e2e, smoke (CDP :9333), verify-client, verify-progression |
 | CI/CD | `.github/workflows/ci.yml` (typecheck+test+build, ubuntu); `release.yml` (NSIS win, artifact on main, GitHub release on `v*` tags); `docs/CI-CD.md`; unsigned builds |
 | Git | `main` synced with `origin/main` (github.com/Srfilif/klymon), 8 commits; untracked: `.pnpm-store/`, `Mods/` |
 | Docs | README, ARCHITECTURE, FEATURES, ROADMAP, SECURITY, CONTRIBUTING, CHANGELOG, `docs/DECISIONS.md` (ADRs 001-007+), `client-mod/README.md` |
@@ -150,7 +150,7 @@ See [ARCHITECTURE](./ARCHITECTURE.md) for the target layout and
   ubuntu+Node22+JDK21; `smoke.mjs`/`verify-client.mjs`/
   `verify-progression.mjs` = CDP harnesses (ports 9333/9334) asserting bridge,
   title-screen attach (`/Klymon Client menu \S+ attached/`), and the full
-  progression economy; `generate-icon.mjs` = dependency-free PNG/ICO painter.
+  progression economy; `apply-branding.mjs` = copies brand icons to `build/`.
 - **Follow-ups spotted (not M2 scope):** `Combo`/`Best`/`CPS`/`Ping` HUD labels
   still hardcoded English; download-manager User-Agent points at placeholder
   `github.com/klymon-launcher`; instance delete always wipes files by design.

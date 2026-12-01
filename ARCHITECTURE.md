@@ -144,7 +144,7 @@ The companion branding pack (`services/branding.ts`) is generated at install tim
 
 ### Client UI
 
-`client-mod/` is a Fabric mod (`klymon-menu` 1.3.0) that owns the client shell, Salwyrr-style: a modular addon system, a visual HUD editor, configuration profiles, player identity and client-side cosmetics.
+`client-mod/` is a Fabric mod (`klymon-menu` 1.3.0) that owns the client shell: a modular addon system, a visual HUD editor, configuration profiles, player identity and client-side cosmetics.
 
 - `KlymonTitleScreen` replaces the vanilla title screen with an Klymon card: Singleplayer, Multiplayer, client settings, addons, **vanilla Minecraft options** and quit, plus the `[K]` identity, level and Minecraft/Fabric versions. It uses the vanilla panorama/blur background and adapts its height to small scaled resolutions.
 - `KlymonHubScreen` is the same entry point in game, bound to Right Shift, extended with the HUD editor and profiles.
