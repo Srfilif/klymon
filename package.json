@@ -29,7 +29,7 @@
     "test:e2e:install": "node scripts/e2e.mjs install",
     "test:e2e:launch": "node scripts/e2e.mjs launch",
     "test:e2e:link": "node scripts/e2e.mjs link",
-    "icon": "node scripts/generate-icon.mjs",
+    "icon": "node scripts/apply-branding.mjs",
     "client:build": "node scripts/build-client-mod.mjs"
   },
   "devDependencies": {
