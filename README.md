@@ -18,7 +18,12 @@ A modern Minecraft Java Edition launcher built with Electron, React and TypeScri
 
 ## Screenshots
 
-<!-- TODO: add docs/screenshots/{home,skins,dashboard}.png and a short GIF of a launch -->
+<p align="center">
+  <img src="docs/screenshots/home.png" width="49%" alt="Home">
+  <img src="docs/screenshots/play.png" width="49%" alt="Play">
+  <img src="docs/screenshots/instances.png" width="49%" alt="Isolated instances">
+  <img src="docs/screenshots/skins.png" width="49%" alt="3D skin preview">
+</p>
 
 ## Architecture at a glance
 
