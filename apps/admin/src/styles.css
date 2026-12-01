@@ -1,60 +1,30 @@
+@import '../../../packages/web-theme/theme.css';
+
+/* Admin keeps the old semantic names for status colours. */
 :root {
-  color-scheme: dark;
-  --bg: #0b0e14;
-  --panel: #12161f;
-  --border: #232b3b;
-  --text: #e8edf5;
-  --muted: #9aa5b8;
-  --accent: #22d3ee;
-  --accent-dim: #164e63;
-  --green: #34d399;
-  --red: #f87171;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  line-height: 1.55;
-}
-
-a {
-  color: var(--accent);
+  --green: var(--ok);
+  --red: var(--danger);
 }
 
 .page {
-  max-width: 920px;
+  max-width: 64rem;
   margin: 0 auto;
-  padding: 0 1.25rem 4rem;
-}
-
-.page.narrow {
-  max-width: 420px;
-  padding-top: 4rem;
+  padding: 0 var(--space-6) var(--space-16);
 }
 
 .nav {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem 0;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--space-6);
   flex-wrap: wrap;
-}
-
-.brand {
-  font-weight: 800;
 }
 
 .links {
   display: flex;
-  gap: 0.85rem;
+  gap: var(--space-4);
   margin-left: auto;
   flex-wrap: wrap;
 }
@@ -63,6 +33,8 @@ a {
   color: var(--muted);
   text-decoration: none;
   font-size: 0.88rem;
+  padding: 0.25rem 0;
+  border-bottom: 2px solid transparent;
 }
 
 .links a.active,
@@ -70,37 +42,15 @@ a {
   color: var(--text);
 }
 
-.muted {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.error {
-  color: var(--red);
-}
-
-.ok {
-  color: var(--green);
+.links a.active {
+  border-bottom-color: var(--accent);
 }
 
 .big {
   font-size: 1.6rem;
   font-weight: 700;
-  margin: 0.25rem 0 0;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1.1rem 1.25rem;
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
 }
 
 .card.link {
@@ -119,98 +69,22 @@ a {
   font-weight: 600;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  max-width: 420px;
-  margin-top: 1rem;
+h1 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 1.8rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: var(--space-8) 0 var(--space-3);
 }
 
 .form label {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.88rem;
-}
-
-input,
-textarea,
-select {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  color: var(--text);
-  padding: 0.6rem 0.75rem;
-  font: inherit;
-}
-
-input:focus,
-textarea:focus,
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.button {
-  display: inline-block;
-  padding: 0.6rem 1.2rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
+  gap: var(--space-1);
+  font-size: 0.875rem;
   font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  width: fit-content;
-}
-
-.button.primary {
-  background: var(--accent-dim);
-  border-color: var(--accent);
-}
-
-.button.small {
-  padding: 0.35rem 0.7rem;
-  font-size: 0.8rem;
-}
-
-.button.danger {
-  border-color: var(--red);
-  color: var(--red);
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.rows {
-  list-style: none;
-  margin: 1rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.rows li {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.7rem 1rem;
-  font-size: 0.9rem;
-}
-
-h2 {
-  font-size: 1.15rem;
-  margin-top: 2rem;
 }
 
 .form.inline {
@@ -222,9 +96,19 @@ h2 {
   flex: 1;
 }
 
-.pager {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1rem;
+.rows li {
+  flex-wrap: wrap;
 }
 
+.pager {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .links {
+    margin-left: 0;
+    width: 100%;
+  }
+}

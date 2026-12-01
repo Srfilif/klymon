@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrandLockup } from '../../../packages/web-theme/KlymonLogo';
 import { SessionProvider, useSession } from './lib/session';
 import { LoginPage } from './pages/LoginPage';
 import { CosmeticsPage } from './pages/CosmeticsPage';
@@ -13,7 +14,7 @@ function RequireAdmin(): React.JSX.Element {
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin) {
     return (
-      <div className="page narrow">
+      <div className="page">
         <h1>Sin acceso</h1>
         <p className="muted">Esta cuenta no es administradora. Promociónala por SQL: UPDATE users SET role='admin'.</p>
       </div>
@@ -32,7 +33,7 @@ function Shell(): React.JSX.Element {
   return (
     <div className="page">
       <header className="nav">
-        <span className="brand">Klymon · admin</span>
+        <BrandLockup tag="Admin" />
         <nav className="links">
           <NavLink to="/">Resumen</NavLink>
           <NavLink to="/users">Usuarios</NavLink>

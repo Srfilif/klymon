@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AuthLayout } from '../../../../packages/web-theme/AuthLayout';
 import { errorText, useSession } from '../lib/session';
 
 export function LoginPage(): React.JSX.Element {
@@ -26,8 +27,7 @@ export function LoginPage(): React.JSX.Element {
   };
 
   return (
-    <div className="page narrow">
-      <h1>Administración</h1>
+    <AuthLayout title="Administración" tag="Admin">
       <form className="form" onSubmit={(event) => void submit(event)}>
         <label>
           Usuario o email
@@ -42,6 +42,6 @@ export function LoginPage(): React.JSX.Element {
           {busy ? 'Entrando…' : 'Entrar'}
         </button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }
