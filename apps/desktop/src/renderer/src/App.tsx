@@ -5,17 +5,22 @@ import { PlatformProvider } from './lib/platform';
 import { MusicProvider } from './lib/music-context';
 import { Shell } from './components/layout/Shell';
 import { Spinner } from './components/ui/misc';
+import { RequireKlymon } from './components/klymon/RequireKlymon';
 import { HomePage } from './pages/HomePage';
 import { PlayPage } from './pages/PlayPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ShopPage } from './pages/ShopPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { AddonsPage } from './pages/AddonsPage';
+import { SocialPage } from './pages/SocialPage';
+import { WalletPage } from './pages/WalletPage';
 import { QuestsPage } from './pages/QuestsPage';
 import { VersionsPage } from './pages/VersionsPage';
 import { InstancesPage } from './pages/InstancesPage';
 import { ModsPage, ModpacksPage, ResourcePacksPage, ShadersPage } from './pages/ContentPages';
 import { ContentDetailPage } from './pages/ContentDetailPage';
 import { AccountsPage } from './pages/AccountsPage';
-import { SkinsPage } from './pages/SkinsPage';
+import { SkinsEntry } from './pages/SkinsEntry';
 import { MusicPage } from './pages/MusicPage';
 import { NewsPage } from './pages/NewsPage';
 import { PlatformPage } from './pages/PlatformPage';
@@ -44,9 +49,13 @@ function Gate(): React.JSX.Element {
         <Route element={<Shell />}>
           <Route index element={<HomePage />} />
           <Route path="play" element={<PlayPage />} />
-          <Route path="profile" element={<ProfilePage />} />
-          <Route path="shop" element={<ShopPage />} />
-          <Route path="quests" element={<QuestsPage />} />
+          <Route path="profile" element={<RequireKlymon><ProfilePage /></RequireKlymon>} />
+          <Route path="shop" element={<RequireKlymon><ShopPage /></RequireKlymon>} />
+          <Route path="quests" element={<RequireKlymon><QuestsPage /></RequireKlymon>} />
+          <Route path="inventory" element={<RequireKlymon><InventoryPage /></RequireKlymon>} />
+          <Route path="wallet" element={<RequireKlymon><WalletPage /></RequireKlymon>} />
+          <Route path="social" element={<RequireKlymon><SocialPage /></RequireKlymon>} />
+          <Route path="addons" element={<AddonsPage />} />
           <Route path="versions" element={<VersionsPage />} />
           <Route path="instances" element={<InstancesPage />} />
           <Route path="mods" element={<ModsPage />} />
@@ -55,7 +64,7 @@ function Gate(): React.JSX.Element {
           <Route path="shaders" element={<ShadersPage />} />
           <Route path="content/:kind/:source/:projectId" element={<ContentDetailPage />} />
           <Route path="accounts" element={<AccountsPage />} />
-          <Route path="skins" element={<SkinsPage />} />
+          <Route path="skins" element={<SkinsEntry />} />
           <Route path="music" element={<MusicPage />} />
           <Route path="news" element={<NewsPage />} />
           <Route path="platform" element={<PlatformPage />} />

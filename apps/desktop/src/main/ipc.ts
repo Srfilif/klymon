@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions, type OpenDialogReturnValue } from 'electron';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
 import {
@@ -143,6 +143,21 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
   handle('app:copy', ({ text }) => {
     clipboard.writeText(text);
   });
+  // Selective local wipe (settings reset = preferences only). The seal secret survives; the app relaunches clean.
+  handle('app:reset', async (scope) => {
+    const tables: string[] = [];
+    if (scope.accounts) tables.push('accounts', 'platform_session');
+    if (scope.items) tables.push('progression_profile', 'points_ledger', 'cosmetics_inventory', 'cosmetic_loadout', 'quest_progress', 'daily_claims', 'sync_docs', 'sync_lkg', 'sync_queue');
+    if (scope.instances) tables.push('instances', 'installed_content', 'backups');
+    const { sqlite } = context.db;
+    sqlite.transaction(() => {
+      if (scope.preferences) sqlite.prepare("DELETE FROM settings WHERE key <> 'progression.seal.v1'").run();
+      for (const table of tables) sqlite.prepare(`DELETE FROM ${table}`).run();
+    })();
+    if (scope.instances) await rm(context.paths.instancesDir, { recursive: true, force: true });
+    app.relaunch();
+    app.exit(0);
+  });
   handle('app:restart', () => {
     app.relaunch();
     app.exit(0);
@@ -158,16 +173,45 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
   });
 
   // ── Accounts ───────────────────────────────────────────────────────────────
+  /** Links one launcher account to the signed-in Klymon account. Microsoft accounts add their token so the API can verify ownership. */
+  const linkLocalAccount = async (accountId: string) => {
+    const account = context.accounts.get(accountId);
+    const minecraftAccessToken = account.type === 'microsoft' ? await context.accounts.minecraftToken(accountId).catch(() => null) : null;
+    return context.platform.linkMinecraft({
+      uuid: account.uuid,
+      username: account.name,
+      kind: account.type,
+      ...(minecraftAccessToken ? { minecraftAccessToken } : {}),
+    });
+  };
+
+  /** Best effort (never blocks the caller): links the given launcher accounts that the Klymon account does not have yet. */
+  const autoLinkAccounts = async (accountIds: string[]): Promise<void> => {
+    if (!context.platform.status().signedIn) return;
+    try {
+      const linked = new Set((await context.platform.minecraftLinks()).map((entry) => entry.uuid.toLowerCase()));
+      for (const id of accountIds) {
+        if (linked.has(context.accounts.get(id).uuid.toLowerCase())) continue;
+        await linkLocalAccount(id).catch((error: unknown) => context.logger.warn('platform', `Could not auto-link a Minecraft account: ${error instanceof Error ? error.message : String(error)}`));
+      }
+      context.emit('data:changed', { scope: 'accounts' });
+    } catch (error) {
+      context.logger.warn('platform', `Auto-link skipped: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   handle('accounts:list', () => context.accounts.list());
   handle('accounts:begin-microsoft', () => context.accounts.beginMicrosoft());
   handle('accounts:await-microsoft', async ({ flowId }) => {
     const account = await context.accounts.awaitMicrosoft(flowId);
     context.emit('data:changed', { scope: 'accounts' });
+    void autoLinkAccounts([account.id]);
     return account;
   });
   handle('accounts:create-offline', ({ name }) => {
     const account = context.accounts.createOffline(name);
     context.emit('data:changed', { scope: 'accounts' });
+    void autoLinkAccounts([account.id]);
     return account;
   });
   handle('accounts:remove', async ({ id }) => {
@@ -555,27 +599,112 @@ export function registerIpcHandlers(context: AppContext, updater: UpdaterService
   handle('progression:session', () => context.game.liveSession());
 
   handle('platform:status', () => context.platform.status());
-  handle('platform:login', ({ identifier, password }) => context.platform.login(identifier, password));
-  handle('platform:register', ({ username, email, password }) => context.platform.register(username, email, password));
+  handle('platform:login', async ({ identifier, password, totpCode }) => {
+    const result = await context.platform.login(identifier, password, totpCode);
+    void autoLinkAccounts(context.accounts.list().map((account) => account.id));
+    void context.progressionPublisher.flush();
+    return result;
+  });
+  handle('platform:register', async ({ username, email, password }) => {
+    const result = await context.platform.register(username, email, password);
+    void autoLinkAccounts(context.accounts.list().map((account) => account.id));
+    void context.progressionPublisher.flush();
+    return result;
+  });
   handle('platform:logout', () => context.platform.logout());
   handle('platform:me', () => context.platform.me());
-  handle('platform:update-profile', ({ bio }) => context.platform.updateProfile(bio));
-  handle('platform:minecraft', () => context.platform.minecraftLinks());
-  handle('platform:link-minecraft', async ({ accountId }) => {
-    const account = context.accounts.get(accountId);
-    // Microsoft accounts contribute their access token so the API can verify
-    // ownership against Mojang; offline profiles link unverified by name.
-    const minecraftAccessToken = account.type === 'microsoft' ? await context.accounts.minecraftToken(accountId) : null;
-    return context.platform.linkMinecraft({
-      uuid: account.uuid,
-      username: account.name,
-      ...(minecraftAccessToken ? { minecraftAccessToken } : {}),
-    });
+  handle('platform:update-profile', (update) => context.platform.updateProfile(update));
+  handle('platform:minecraft', async () => {
+    const links = await context.platform.minecraftLinks();
+    // An account with nothing linked yet (signed in on an existing launcher) gets this launcher's accounts linked once.
+    if (links.length === 0 && context.accounts.list().length > 0) {
+      await autoLinkAccounts(context.accounts.list().map((account) => account.id));
+      return context.platform.minecraftLinks();
+    }
+    return links;
   });
+  handle('platform:skins-mine', () => context.platformSkins.mine());
+  handle('platform:skins-community', (query) => context.platformSkins.community(query));
+  handle('platform:skin-upload', ({ skinId, visibility }) => context.platformSkins.upload(skinId, visibility));
+  handle('platform:skin-update', ({ id, name, visibility }) => context.platformSkins.update(id, { name, visibility }));
+  handle('platform:skin-delete', ({ id }) => context.platformSkins.remove(id));
+  handle('platform:skin-texture', ({ id }) => context.platformSkins.textureDataUrl(id));
+  handle('platform:skin-use', async ({ id, accountId }) => {
+    const result = await context.platformSkins.use(id, accountId);
+    context.emit('data:changed', { scope: 'skins' });
+    return result;
+  });
+  handle('platform:skin-import-file', async ({ visibility }) => {
+    const picked = await showOpenDialog({
+      title: 'Select a skin (64x64 PNG)',
+      properties: ['openFile'],
+      filters: [{ name: 'PNG skin', extensions: ['png'] }],
+    });
+    const file = picked.filePaths[0];
+    if (picked.canceled || !file) return null;
+    return context.platformSkins.importFromFile(file, visibility);
+  });
+  handle('platform:skin-import-player', ({ username, visibility }) => context.platformSkins.importFromPlayer(username, visibility));
+  handle('platform:skin-apply-microsoft', async ({ id, accountId }) => {
+    await context.platformSkins.applyToMojang(id, accountId);
+    await context.accounts.refresh(accountId);
+    context.emit('data:changed', { scope: 'accounts' });
+  });
+  handle('platform:skins-import-local', () => context.platformSkins.importAllLocal());
+  handle('platform:skin-download', async ({ id, accountId }) => {
+    const record = await context.platformSkins.download(id, accountId);
+    context.emit('data:changed', { scope: 'skins' });
+    return record;
+  });
+  handle('platform:link-minecraft', ({ accountId }) => linkLocalAccount(accountId));
   handle('platform:unlink-minecraft', ({ id }) => context.platform.unlinkMinecraft(id));
-  handle('platform:request-verification', () => context.platform.requestVerification());
-  handle('platform:request-password-reset', ({ email }) => context.platform.requestPasswordReset(email));
-  handle('platform:reset-password', ({ token, newPassword }) => context.platform.resetPassword(token, newPassword));
+  handle('platform:wallet', () => context.platformAccount.wallet());
+  handle('platform:catalog', () => context.platformAccount.catalog());
+  handle('platform:inventory', () => context.platformAccount.inventory());
+  handle('platform:purchase', async ({ id }) => {
+    const result = await context.platformAccount.purchase(id);
+    context.progression.mirrorAccount({ grant: id });
+    return result;
+  });
+  handle('platform:claim', async ({ id }) => {
+    const result = await context.platformAccount.claim(id);
+    context.progression.mirrorAccount({ grant: id });
+    return result;
+  });
+  handle('platform:equip', async ({ slot, id }) => {
+    const result = await context.platformAccount.equip(slot, id);
+    context.progression.mirrorAccount({ slot, equip: id });
+    return result;
+  });
+  handle('platform:aliases', () => context.platformAccount.aliases());
+  handle('platform:alias-add', ({ alias }) => context.platformAccount.addAlias(alias));
+  handle('platform:alias-remove', ({ id }) => context.platformAccount.removeAlias(id));
+  handle('platform:addons', (query) => context.platformAccount.addons(query));
+  handle('platform:addon-detail', ({ id }) => context.platformAccount.addonDetail(id));
+  handle('platform:security', () => context.platformAccount.security());
+  handle('platform:2fa-setup', () => context.platformAccount.twoFactorSetup());
+  handle('platform:2fa-enable', ({ code }) => context.platformAccount.twoFactorEnable(code));
+  handle('platform:2fa-disable', (input) => context.platformAccount.twoFactorDisable(input));
+  handle('platform:recovery-codes', (input) => context.platformAccount.regenerateRecoveryCodes(input));
+  handle('platform:email-change', (input) => context.platformAccount.changeEmail(input));
+  handle('platform:email-change-cancel', () => context.platformAccount.cancelEmailChange());
+  handle('platform:email-verify-request', () => context.platformAccount.requestEmailVerification());
+  handle('platform:account-disable', (input) => context.platformAccount.disableAccount(input));
+  handle('platform:account-delete', (input) => context.platformAccount.deleteAccount(input));
+  handle('platform:sessions', () => context.platformAccount.sessions());
+  handle('platform:session-revoke', ({ id }) => context.platformAccount.revokeSession(id));
+  handle('platform:devices', () => context.platformAccount.devices());
+  handle('platform:device-revoke', ({ id }) => context.platformAccount.revokeDevice(id));
+  handle('platform:change-password', ({ currentPassword, newPassword }) => context.platformAccount.changePassword(currentPassword, newPassword));
+  handle('platform:notifications', () => context.platformAccount.notifications());
+  handle('platform:notification-read', ({ id }) => context.platformAccount.markNotificationRead(id));
+  handle('platform:notifications-read-all', () => context.platformAccount.markAllNotificationsRead());
+  handle('platform:notification-delete', ({ id }) => context.platformAccount.deleteNotification(id));
+  handle('platform:friends', () => context.platformAccount.friends());
+  handle('platform:friend-request', ({ username }) => context.platformAccount.requestFriend(username));
+  handle('platform:friend-accept', ({ id }) => context.platformAccount.acceptFriend(id));
+  handle('platform:friend-remove', ({ id }) => context.platformAccount.removeFriend(id));
+  handle('platform:achievements', () => context.platformAccount.achievements());
 
   handle('sync:status', () => context.sync.status());
   handle('sync:profiles', () => context.sync.profiles());

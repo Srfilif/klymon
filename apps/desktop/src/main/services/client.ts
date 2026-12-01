@@ -33,6 +33,8 @@ export interface ClientServiceDeps {
   /** Directory holding the per-version menu mods (`klymon-menu-<mc>.jar`), or null when unpackaged. */
   clientModDir: string | null;
   progression: ProgressionService | null;
+  /** Syncs the Klymon account skin into the instance's resource packs before launch (best effort). */
+  syncSkinPack?: (gameDir: string) => Promise<void>;
   emit: (status: ClientStatus) => void;
 }
 
@@ -261,6 +263,9 @@ export class ClientService {
     // Older installs may predate the branding pack: enable it without blocking.
     await installBranding(instance.gameDir, this.deps.logger).catch((error: unknown) =>
       this.deps.logger.warn('client', `Could not apply branding pack: ${error instanceof Error ? error.message : String(error)}`),
+    );
+    await this.deps.syncSkinPack?.(instance.gameDir).catch((error: unknown) =>
+      this.deps.logger.warn('client', `Could not apply the Klymon skin: ${error instanceof Error ? error.message : String(error)}`),
     );
     // Refresh the identity/cosmetics bridge so the mod shows the latest state.
     await this.deps.progression?.exportBridge();

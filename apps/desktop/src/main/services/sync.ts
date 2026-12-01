@@ -33,7 +33,7 @@ export interface SyncServiceDeps {
   clientGameDir: () => string | null;
 }
 
-const UNSYNCABLE_SETTINGS = new Set(['dataDirectory', 'defaultGameDirectory', 'clientInstanceId', 'platformApiUrl', 'syncProfileId', 'curseforgeApiKey']);
+const UNSYNCABLE_SETTINGS = new Set(['dataDirectory', 'defaultGameDirectory', 'clientInstanceId', 'platformApiUrl', 'platformWebUrl', 'syncProfileId', 'curseforgeApiKey']);
 
 export const SYNCABLE_NAMESPACES = ['launcher-settings', 'loadout', 'client-config', 'keybindings'] as const;
 

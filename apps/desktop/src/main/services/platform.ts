@@ -1,8 +1,8 @@
-import { ApiError, KlymonClient, type TokenStorage } from '@klymon/api-client';
+import { ApiError, KlymonClient, isTwoFactorRequired, type ProfileUpdate, type TokenStorage } from '@klymon/api-client';
 import type { SecretStore } from '@klymon/authentication';
 import { LauncherError, type LauncherLogger } from '@klymon/core';
 import type { PlatformSessionRepository } from '@klymon/database';
-import type { PlatformMinecraftLinkModel, PlatformProfileModel } from '@klymon/shared-types';
+import type { PlatformMinecraftLinkModel, PlatformProfileModel, PlatformProfileUpdate } from '@klymon/shared-types';
 import type { SettingsService } from './settings';
 
 export interface PlatformStatus {
@@ -23,11 +23,43 @@ export interface PlatformServiceDeps {
   fetchImpl?: typeof fetch;
 }
 
+type ProfileSource = {
+  id: string;
+  username: string;
+  email: string;
+  emailVerified: boolean;
+  bio: string | null;
+  banner: string | null;
+  displaySkinId: string | null;
+  profilePublic: boolean;
+  showInventory: boolean;
+  showStats: boolean;
+  createdAt: string;
+};
+
+function toProfileModel(user: ProfileSource): PlatformProfileModel {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    bio: user.bio,
+    banner: user.banner,
+    displaySkinId: user.displaySkinId,
+    profilePublic: user.profilePublic,
+    showInventory: user.showInventory,
+    showStats: user.showStats,
+    createdAt: user.createdAt,
+  };
+}
+
 export function mapPlatformError(error: unknown): LauncherError {
   if (error instanceof LauncherError) return error;
   if (error instanceof ApiError) {
     if (error.statusCode === 0) return new LauncherError('NETWORK', 'Could not reach the Klymon API. Check the server URL.');
-    if (error.statusCode === 401) return new LauncherError('AUTH_FAILED', 'Invalid credentials.');
+    // The renderer matches this exact message to reveal the code field.
+    if (isTwoFactorRequired(error)) return new LauncherError('AUTH_FAILED', 'TWO_FACTOR_REQUIRED');
+    if (error.statusCode === 401) return new LauncherError('AUTH_FAILED', error.message === 'Invalid two-factor code.' ? error.message : 'Invalid credentials.');
     if (error.statusCode === 409) return new LauncherError('INVALID_INPUT', error.message);
     if (error.statusCode === 429) return new LauncherError('INVALID_INPUT', 'Too many attempts. Wait a minute and retry.');
     return new LauncherError('INTERNAL', error.message);
@@ -123,9 +155,9 @@ export class PlatformAuthService {
     if (row) this.deps.sessions.save({ refreshEnc: row.refreshEnc, username: user.username, userId: user.id });
   }
 
-  async login(identifier: string, password: string): Promise<{ username: string }> {
+  async login(identifier: string, password: string, totpCode?: string): Promise<{ username: string }> {
     try {
-      const tokens = await this.getClient().login({ identifier, password });
+      const tokens = await this.getClient().login({ identifier, password, ...(totpCode ? { totpCode } : {}) });
       this.remember(tokens.user);
       this.deps.logger.info('platform', `Signed in as ${tokens.user.username}.`);
       return { username: tokens.user.username };
@@ -160,30 +192,16 @@ export class PlatformAuthService {
     try {
       const user = await this.getClient().myProfile();
       this.remember({ username: user.username, id: user.id });
-      return {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        emailVerified: user.emailVerified,
-        bio: user.bio,
-        createdAt: user.createdAt,
-      };
+      return toProfileModel(user);
     } catch (error) {
       throw mapPlatformError(error);
     }
   }
 
-  async updateProfile(bio: string | null): Promise<PlatformProfileModel> {
+  async updateProfile(update: PlatformProfileUpdate): Promise<PlatformProfileModel> {
     try {
-      const user = await this.getClient().updateProfile({ bio });
-      return {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        emailVerified: user.emailVerified,
-        bio: user.bio,
-        createdAt: user.createdAt,
-      };
+      const user = await this.getClient().updateProfile(update as ProfileUpdate);
+      return toProfileModel(user);
     } catch (error) {
       throw mapPlatformError(error);
     }
@@ -197,7 +215,7 @@ export class PlatformAuthService {
     }
   }
 
-  async linkMinecraft(input: { uuid: string; username: string; minecraftAccessToken?: string }): Promise<PlatformMinecraftLinkModel> {
+  async linkMinecraft(input: { uuid: string; username: string; minecraftAccessToken?: string; kind?: 'microsoft' | 'offline' | 'manual' }): Promise<PlatformMinecraftLinkModel> {
     try {
       return await this.getClient().linkMinecraft(input);
     } catch (error) {
@@ -208,32 +226,6 @@ export class PlatformAuthService {
   async unlinkMinecraft(id: string): Promise<void> {
     try {
       await this.getClient().unlinkMinecraft(id);
-    } catch (error) {
-      throw mapPlatformError(error);
-    }
-  }
-
-  async requestVerification(): Promise<{ alreadyVerified: boolean }> {
-    try {
-      const result = await this.getClient().requestEmailVerification();
-      return { alreadyVerified: result.alreadyVerified };
-    } catch (error) {
-      throw mapPlatformError(error);
-    }
-  }
-
-  async requestPasswordReset(email: string): Promise<{ requested: boolean }> {
-    try {
-      const result = await this.getClient().requestPasswordReset(email);
-      return { requested: result.requested };
-    } catch (error) {
-      throw mapPlatformError(error);
-    }
-  }
-
-  async resetPassword(token: string, newPassword: string): Promise<{ reset: boolean }> {
-    try {
-      return await this.getClient().resetPassword(token, newPassword);
     } catch (error) {
       throw mapPlatformError(error);
     }

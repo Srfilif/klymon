@@ -35,6 +35,7 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
     .strict(),
   'app:asset-url': z.object({ path: zPath }).strict(),
   'app:music-url': z.object({ path: zPath }).strict(),
+  'app:reset': z.object({ preferences: z.boolean(), accounts: z.boolean(), items: z.boolean(), instances: z.boolean() }).strict(),
   'app:copy': z.object({ text: z.string().max(50_000) }).strict(),
 
   'settings:update': zSettingsPatch,
@@ -141,6 +142,26 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
     .object({ skinId: z.string().uuid(), accountId: zAccountId, variant: z.enum(['classic', 'slim']) })
     .strict(),
 
+  'platform:skins-community': z
+    .object({
+      search: z.string().trim().max(40).optional(),
+      model: z.enum(['classic', 'slim']).optional(),
+      sort: z.enum(['recent', 'popular']).optional(),
+      offset: z.number().int().min(0).max(10_000).optional(),
+    })
+    .strict(),
+  'platform:skin-upload': z.object({ skinId: z.string().uuid(), visibility: z.enum(['private', 'public']) }).strict(),
+  'platform:skin-update': z
+    .object({ id: z.string().uuid(), name: z.string().trim().min(1).max(40).optional(), visibility: z.enum(['private', 'public']).optional() })
+    .strict(),
+  'platform:skin-delete': z.object({ id: z.string().uuid() }).strict(),
+  'platform:skin-use': z.object({ id: z.string().uuid().nullable(), accountId: zAccountId.nullable() }).strict(),
+  'platform:skin-download': z.object({ id: z.string().uuid(), accountId: zAccountId.nullable() }).strict(),
+  'platform:skin-texture': z.object({ id: z.string().uuid() }).strict(),
+  'platform:skin-import-file': z.object({ visibility: z.enum(['private', 'public']) }).strict(),
+  'platform:skin-import-player': z.object({ username: z.string().trim().min(3).max(17), visibility: z.enum(['private', 'public']) }).strict(),
+  'platform:skin-apply-microsoft': z.object({ id: z.string().uuid(), accountId: zAccountId }).strict(),
+
   'activity:list': z.object({ limit: z.number().int().min(1).max(200).optional() }).strict(),
   'onboarding:event': z
     .object({ step: z.number().int().min(0).max(5), action: z.enum(['step', 'finished', 'skipped']) })
@@ -170,15 +191,46 @@ export const IPC_SCHEMAS: Partial<Record<IpcChannel, z.ZodType>> = {
   'progression:claim-quest': z.object({ id: z.string().min(1).max(64) }).strict(),
   'progression:set-title': z.object({ titleId: z.string().min(1).max(64).nullable() }).strict(),
 
-  'platform:login': z.object({ identifier: z.string().min(1).max(320), password: z.string().min(1).max(128) }).strict(),
+  'platform:login': z
+    .object({ identifier: z.string().min(1).max(320), password: z.string().min(1).max(128), totpCode: z.string().min(6).max(16).optional() })
+    .strict(),
   'platform:register': z
     .object({ username: z.string().min(3).max(20), email: z.string().email().max(320), password: z.string().min(8).max(128) })
     .strict(),
-  'platform:update-profile': z.object({ bio: z.string().trim().max(280).nullable() }).strict(),
+  'platform:update-profile': z
+    .object({
+      bio: z.string().trim().max(280).nullable(),
+      banner: z.enum(['aurora', 'cubes', 'nebula', 'forest', 'ember', 'ocean', 'mono']).nullable(),
+      displaySkinId: z.string().uuid().nullable(),
+      profilePublic: z.boolean(),
+      showInventory: z.boolean(),
+      showStats: z.boolean(),
+    })
+    .partial()
+    .strict(),
+  'platform:purchase': z.object({ id: z.string().min(1).max(64) }).strict(),
+  'platform:claim': z.object({ id: z.string().min(1).max(64) }).strict(),
+  'platform:equip': z.object({ slot: z.string().min(1).max(24), id: z.string().min(1).max(64).nullable() }).strict(),
+  'platform:alias-add': z.object({ alias: z.string().regex(/^(?!me$)[A-Za-z0-9_]{3,20}$/) }).strict(),
+  'platform:alias-remove': z.object({ id: z.string().uuid() }).strict(),
+  'platform:addons': z.object({ search: z.string().max(80).optional(), offset: z.number().int().min(0).max(100000).optional() }).strict(),
+  'platform:addon-detail': z.object({ id: z.string().min(1).max(64) }).strict(),
+  'platform:2fa-enable': z.object({ code: z.string().min(6).max(8) }).strict(),
+  'platform:2fa-disable': z.object({ password: z.string().min(1).max(256), code: z.string().min(6).max(32) }).strict(),
+  'platform:recovery-codes': z.object({ password: z.string().min(1).max(256), code: z.string().min(6).max(32) }).strict(),
+  'platform:email-change': z.object({ newEmail: z.string().email().max(320), password: z.string().min(1).max(256), code: z.string().min(6).max(32).optional() }).strict(),
+  'platform:account-disable': z.object({ password: z.string().min(1).max(256), code: z.string().min(6).max(32).optional() }).strict(),
+  'platform:account-delete': z.object({ password: z.string().min(1).max(256), code: z.string().min(6).max(32).optional(), confirmUsername: z.string().min(1).max(20) }).strict(),
+  'platform:session-revoke': z.object({ id: z.string().uuid() }).strict(),
+  'platform:device-revoke': z.object({ id: z.string().uuid() }).strict(),
+  'platform:change-password': z.object({ currentPassword: z.string().min(1).max(256), newPassword: z.string().min(8).max(256) }).strict(),
+  'platform:notification-read': z.object({ id: z.string().uuid() }).strict(),
+  'platform:notification-delete': z.object({ id: z.string().uuid() }).strict(),
+  'platform:friend-request': z.object({ username: z.string().min(3).max(20) }).strict(),
+  'platform:friend-accept': z.object({ id: z.string().uuid() }).strict(),
+  'platform:friend-remove': z.object({ id: z.string().uuid() }).strict(),
   'platform:link-minecraft': z.object({ accountId: zAccountId }).strict(),
   'platform:unlink-minecraft': z.object({ id: z.string().uuid() }).strict(),
-  'platform:request-password-reset': z.object({ email: z.string().email().max(320) }).strict(),
-  'platform:reset-password': z.object({ token: z.string().min(8).max(256), newPassword: z.string().min(8).max(128) }).strict(),
 
   'client:install': z.object({ mcVersion: z.enum(KLYMON_CLIENT_VERSIONS).optional() }).strict(),
 

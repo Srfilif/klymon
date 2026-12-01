@@ -11,6 +11,8 @@ import { UpdaterService } from './services/updater';
 const isDev = !app.isPackaged;
 const devRendererUrl = process.env['ELECTRON_RENDERER_URL'] ?? null;
 const rendererRoot = join(__dirname, '../renderer');
+// Dev/Linux window icon; packaged Windows/macOS builds take theirs from the installer icon.
+const windowIcon = join(__dirname, '../../../../build/icon.png');
 const hasBuiltRenderer = existsSync(join(rendererRoot, 'index.html'));
 
 registerSchemes();
@@ -31,6 +33,7 @@ function createWindow(): BrowserWindow {
     autoHideMenuBar: true,
     backgroundColor: '#0b0b12',
     title: 'Klymon Launcher',
+    ...(existsSync(windowIcon) ? { icon: windowIcon } : {}),
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -66,6 +69,9 @@ async function bootstrap(): Promise<void> {
   logger.info('app', `Klymon Launcher starting (${app.getVersion()}) — data: ${paths.root}`);
 
   const context = await createAppContext({ userDataDir, paths, logger });
+  // Sync stats, quests and shop state to the Klymon account shortly after startup (no-op when signed out).
+  context.progressionPublisher.schedule();
+  context.progressionPublisher.start();
 
   logger.onLine((line) => broadcast('log:line', line));
 

@@ -240,6 +240,7 @@ export class GameService {
       throw new LauncherError('AUTH_REQUIRED', 'Add an account before launching the game.');
     }
     const account = await this.deps.accounts.launchAccount(accountId);
+    const playedAs = this.deps.accounts.get(accountId);
 
     const versionDir = join(this.deps.paths.versionsDir, instance.launchVersionId);
     const profileExists = await pathExists(join(versionDir, `${instance.launchVersionId}.json`));
@@ -284,15 +285,29 @@ export class GameService {
         },
         onExit: (code) => {
           this.lifecycle.onGameExit?.(code);
+          const sessionStartedAt = this.startedAt;
           const seconds = this.stopSession();
           this.deps.instances.recordLaunch(instanceId, seconds);
           this.deps.instanceRepo.update(instanceId, { lastPlayedAt: new Date().toISOString() });
+          const exitNote = code === 0 ? 'Exited normally' : `Exit code ${code ?? 'unknown'}`;
+          // `session` rows carry which Minecraft account played; the publisher reports them to the Klymon account.
           this.deps.activity.add({
             id: randomUUID(),
-            kind: 'launch',
+            kind: seconds >= 30 ? 'session' : 'launch',
             instanceId,
-            message: `Played ${refreshed.name} for ${Math.round(seconds / 60)} min`,
-            detail: code === 0 ? 'Exited normally' : `Exit code ${code ?? 'unknown'}`,
+            message: `Played ${refreshed.name} for ${Math.round(seconds / 60)} min as ${playedAs.name}`,
+            detail:
+              seconds >= 30
+                ? JSON.stringify({
+                    accountUuid: playedAs.uuid,
+                    accountName: playedAs.name,
+                    accountKind: playedAs.type,
+                    instance: refreshed.name.slice(0, 80),
+                    startedAt: new Date(sessionStartedAt ?? Date.now() - seconds * 1000).toISOString(),
+                    seconds: Math.min(Math.round(seconds), 12 * 3600),
+                    note: exitNote,
+                  })
+                : exitNote,
             createdAt: new Date().toISOString(),
           });
           this.child = null;

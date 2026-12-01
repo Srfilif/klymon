@@ -13,12 +13,15 @@ import { Field, Input } from '../components/ui/input';
 import { Select } from '../components/ui/select';
 import { Slider } from '../components/ui/slider';
 import { Switch } from '../components/ui/switch';
+import { Dialog } from '../components/ui/dialog';
 
 export function SettingsPage(): React.JSX.Element {
   const { t } = useI18n();
   const { settings, updateSettings, toast } = useApp();
   const [draft, setDraft] = useState<Settings | null>(settings);
   const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<'defaults' | 'delete' | null>(null);
+  const [wipe, setWipe] = useState({ preferences: false, accounts: false, items: false, instances: false });
   const [javaRuntimes, setJavaRuntimes] = useState<JavaRuntime[]>([]);
   const [diagnostics, setDiagnostics] = useState<DiagnosticIssue[] | null>(null);
   const [updates, setUpdates] = useState<UpdateStatus | null>(null);
@@ -458,7 +461,59 @@ export function SettingsPage(): React.JSX.Element {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('settings.deleteData')}</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <p className="text-xs text-muted-foreground">{t('settings.resetDefaultsHint')}</p>
+            <Button variant="outline" onClick={() => setDialog('defaults')}>{t('settings.resetDefaults')}</Button>
+            <p className="text-xs text-muted-foreground">{t('settings.deleteDataHint')}</p>
+            <Button variant="destructive" onClick={() => setDialog('delete')}>{t('settings.deleteData')}</Button>
+          </CardContent>
+        </Card>
       </div>
+
+      <Dialog
+        open={dialog === 'defaults'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={t('settings.resetDefaults')}
+        description={t('settings.resetDefaultsConfirm')}
+        footer={<Button onClick={() => void invoke('app:reset', { preferences: true, accounts: false, items: false, instances: false }).catch((error: unknown) => toast(errorMessage(error), 'error'))}>{t('settings.resetDefaults')}</Button>}
+      >
+        <p className="text-xs text-muted-foreground">{t('settings.resetDefaultsHint')}</p>
+      </Dialog>
+
+      <Dialog
+        open={dialog === 'delete'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title={t('settings.deleteData')}
+        description={t('settings.deleteDataWarn')}
+        footer={
+          <Button
+            variant="destructive"
+            disabled={!Object.values(wipe).some(Boolean)}
+            onClick={() => void invoke('app:reset', wipe).catch((error: unknown) => toast(errorMessage(error), 'error'))}
+          >
+            {t('settings.deleteDataConfirm')}
+          </Button>
+        }
+      >
+        <div className="grid gap-2 text-xs">
+          {([
+            ['preferences', 'settings.deleteDataPrefs'],
+            ['accounts', 'settings.deleteDataAccounts'],
+            ['items', 'settings.deleteDataItems'],
+            ['instances', 'settings.deleteDataInstances'],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2">
+              <input type="checkbox" checked={wipe[key]} onChange={(event) => setWipe({ ...wipe, [key]: event.target.checked })} />
+              {t(label)}
+            </label>
+          ))}
+        </div>
+      </Dialog>
     </div>
   );
 }

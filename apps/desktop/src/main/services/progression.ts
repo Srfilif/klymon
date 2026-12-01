@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureDir, LauncherError, writeJsonAtomic, type LauncherLogger } from '@klymon/core';
 import type { ProgressionRepository, ProgressionProfileRow } from '@klymon/database';
@@ -45,6 +44,8 @@ export interface ProgressionServiceDeps {
   displayName: () => string;
   /** Game dir of the Klymon Client instance, for the in-game bridge file. */
   resolveClientGameDir: () => string | null;
+  /** Rule: points, quests, titles and the shop only exist with a Klymon account. */
+  isSignedIn: () => boolean;
   emit: <K extends 'progression:reward' | 'data:changed'>(event: K, payload: IpcEventMap[K]) => void;
 }
 
@@ -87,82 +88,39 @@ export interface KlymonBridge {
 
 const ACHIEVEMENT_WINDOW = 'lifetime';
 
-/** How long a mod heartbeat stays trustworthy without a refresh. */
-export const HEARTBEAT_MAX_STALE_MS = 45_000;
-
-/** Snapshot written by the mod to `<gameDir>/config/klymon-session.json`. */
-export interface HeartbeatSnapshot {
-  runId: string;
-  updatedAtMs: number;
-  totalInWorldSeconds: number;
-}
-
-export interface HeartbeatBaseline {
-  runId: string;
-  total: number;
-}
-
-export type SessionTimeSource = 'heartbeat' | 'wall-clock';
-
-/**
- * Reads the mod heartbeat tolerantly: missing files, corrupt JSON, unknown
- * versions and invalid fields all yield null (the caller falls back to the
- * wall clock) instead of throwing into game flows.
- */
-export function readHeartbeat(gameDir: string): HeartbeatSnapshot | null {
-  try {
-    const file = join(gameDir, 'config', 'klymon-session.json');
-    if (!existsSync(file)) return null;
-    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const record = parsed as Record<string, unknown>;
-    if (record['version'] !== 1) return null;
-    const runId = record['runId'];
-    const updatedAtMs = record['updatedAtMs'];
-    const totalInWorldSeconds = record['totalInWorldSeconds'];
-    if (typeof runId !== 'string' || runId.length === 0 || runId.length > 64) return null;
-    if (typeof updatedAtMs !== 'number' || !Number.isFinite(updatedAtMs) || updatedAtMs <= 0) return null;
-    if (typeof totalInWorldSeconds !== 'number' || !Number.isFinite(totalInWorldSeconds) || totalInWorldSeconds < 0) return null;
-    return { runId, updatedAtMs, totalInWorldSeconds: Math.floor(totalInWorldSeconds) };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Resolves the authoritative session elapsed time. A fresh heartbeat wins
- * (it only advances while the player is in a world); otherwise the wall
- * clock is used. The baseline pins the heartbeat counter to the session so
- * a new game run re-baselines instead of jumping backwards.
- */
-export function resolveSessionElapsed(input: {
-  nowMs: number;
-  wallStartMs: number;
-  heartbeat: HeartbeatSnapshot | null;
-  baseline: HeartbeatBaseline | null;
-  maxStaleMs?: number;
-}): { elapsedSeconds: number; source: SessionTimeSource; baseline: HeartbeatBaseline | null } {
-  const wallElapsed = Math.max(0, Math.floor((input.nowMs - input.wallStartMs) / 1000));
-  const heartbeat = input.heartbeat;
-  const maxStale = input.maxStaleMs ?? HEARTBEAT_MAX_STALE_MS;
-  const fresh =
-    heartbeat !== null && heartbeat.updatedAtMs <= input.nowMs + 2000 && input.nowMs - heartbeat.updatedAtMs <= maxStale;
-  if (!fresh || !heartbeat) {
-    return { elapsedSeconds: wallElapsed, source: 'wall-clock', baseline: input.baseline };
-  }
-  const baseline =
-    input.baseline === null || input.baseline.runId !== heartbeat.runId
-      ? { runId: heartbeat.runId, total: 0 }
-      : input.baseline;
-  return {
-    elapsedSeconds: Math.max(0, heartbeat.totalInWorldSeconds - baseline.total),
-    source: 'heartbeat',
-    baseline,
-  };
-}
+export {
+  HEARTBEAT_MAX_STALE_MS,
+  readHeartbeat,
+  resolveSessionElapsed,
+  type HeartbeatBaseline,
+  type HeartbeatSnapshot,
+  type SessionTimeSource,
+} from './progression-heartbeat';
 
 export class ProgressionService {
   constructor(private readonly deps: ProgressionServiceDeps) {}
+
+  private requireAccount(): void {
+    if (!this.deps.isSignedIn()) throw new LauncherError('AUTH_REQUIRED', 'Inicia sesión con tu cuenta Klymon para usar la tienda, el inventario y las misiones.');
+  }
+
+  /** Recent positive ledger rows for the server to credit (idempotent by id; the server caps and dedupes). */
+  awardsToReport(): Array<{ id: string; source: string; amount: number; dayKey: string }> {
+    return this.deps.repo
+      .ledger(200)
+      .filter((row) => row.delta > 0 && !row.source.startsWith('shop:'))
+      .map((row) => ({ id: row.id, source: row.source, amount: row.delta, dayKey: row.dayKey }));
+  }
+
+  /** The account wallet is the truth: the local copy only mirrors it (level, balance). */
+  syncFromAccount(wallet: { balance: number; lifetime: number }): void {
+    const lifetimePoints = Math.max(0, Math.floor(wallet.lifetime));
+    const spentPoints = Math.max(0, lifetimePoints - Math.max(0, Math.floor(wallet.balance)));
+    const row = this.deps.repo.profile();
+    if (row.lifetimePoints === lifetimePoints && row.spentPoints === spentPoints) return;
+    this.deps.repo.saveProfile({ lifetimePoints, spentPoints });
+    this.changed();
+  }
 
   // ---------------------------------------------------------------- profile
 
@@ -285,7 +243,7 @@ export class ProgressionService {
    * persists, detects level-ups and notifies. Returns the granted amount.
    */
   private award(dayKey: string, source: string, candidate: number, detail: string | null): { granted: number; leveledUp: boolean; newLevel: number } {
-    if (candidate <= 0) {
+    if (candidate <= 0 || !this.deps.isSignedIn()) {
       const row = this.deps.repo.profile();
       return { granted: 0, leveledUp: false, newLevel: levelForPoints(row.lifetimePoints) };
     }
@@ -629,6 +587,7 @@ export class ProgressionService {
   }
 
   claimQuest(id: string): { profile: ProgressionProfileModel; quest: QuestStateModel } {
+    this.requireAccount();
     const dayKey = localDayKey();
     const weekKey = localWeekKey();
     const all = this.quests();
@@ -699,6 +658,7 @@ export class ProgressionService {
   }
 
   claimDaily(): { profile: ProgressionProfileModel; daily: DailyStateModel } {
+    this.requireAccount();
     const dayKey = localDayKey();
     if (this.deps.repo.dailyClaim(dayKey)) {
       throw new LauncherError('INVALID_INPUT', 'The daily reward was already claimed today. Come back tomorrow.');
@@ -763,6 +723,7 @@ export class ProgressionService {
   }
 
   buy(id: string): { profile: ProgressionProfileModel; cosmetic: CosmeticModel } {
+    this.requireAccount();
     const entry = cosmeticById(id);
     if (!entry) throw new LauncherError('NOT_FOUND', `Unknown cosmetic "${id}".`);
     if (this.deps.repo.owns(id)) throw new LauncherError('INVALID_INPUT', 'You already own this cosmetic.');
@@ -791,6 +752,7 @@ export class ProgressionService {
   }
 
   equip(id: string): ProgressionProfileModel {
+    this.requireAccount();
     const entry = cosmeticById(id);
     if (!entry) throw new LauncherError('NOT_FOUND', `Unknown cosmetic "${id}".`);
     if (!this.deps.repo.owns(id)) throw new LauncherError('INVALID_INPUT', 'You do not own this cosmetic yet.');
@@ -800,7 +762,19 @@ export class ProgressionService {
     return this.profile();
   }
 
+  /** Signed in, the account owns items and loadout; this keeps the local copy (previews, in-game bridge) in step. */
+  mirrorAccount(change: { grant?: string; slot?: string; equip?: string | null }): void {
+    if (change.grant && cosmeticById(change.grant)) this.deps.repo.grant(change.grant, 'account');
+    if (change.slot !== undefined) {
+      if (change.equip && cosmeticById(change.equip)) this.deps.repo.grant(change.equip, 'account');
+      this.deps.repo.setLoadout(change.slot, change.equip ?? null);
+      void this.exportBridge();
+    }
+    this.changed();
+  }
+
   unequip(slot: string): ProgressionProfileModel {
+    this.requireAccount();
     this.deps.repo.setLoadout(slot, null);
     this.changed();
     void this.exportBridge();
@@ -808,6 +782,7 @@ export class ProgressionService {
   }
 
   setTitle(titleId: string | null): ProgressionProfileModel {
+    this.requireAccount();
     const row = this.deps.repo.profile();
     const identity = this.refreshTitles(row, this.identityOf(row));
     if (titleId !== null && !identity.ownedTitleIds.includes(titleId)) {

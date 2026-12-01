@@ -12,6 +12,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { Field, Input } from '../components/ui/input';
+import { KlymonLogo } from '../components/ui/KlymonLogo';
 
 const STEPS = ONBOARDING_TOTAL_STEPS;
 
@@ -43,6 +44,8 @@ export function OnboardingPage(): React.JSX.Element {
   const [kUsername, setKUsername] = useState('');
   const [kEmail, setKEmail] = useState('');
   const [kPassword, setKPassword] = useState('');
+  const [kCode, setKCode] = useState('');
+  const [kNeedsCode, setKNeedsCode] = useState(false);
   const [kBusy, setKBusy] = useState(false);
   const [kError, setKError] = useState<string | null>(null);
 
@@ -69,10 +72,11 @@ export function OnboardingPage(): React.JSX.Element {
     setKBusy(true);
     setKError(null);
     try {
-      if (klymonMode === 'login') await platform.login(kIdentifier.trim(), kPassword);
+      if (klymonMode === 'login') await platform.login(kIdentifier.trim(), kPassword, kNeedsCode ? kCode.trim() : undefined);
       else await platform.register(kUsername.trim(), kEmail.trim(), kPassword);
     } catch (error) {
-      setKError(errorMessage(error));
+      if (errorMessage(error) === 'TWO_FACTOR_REQUIRED') setKNeedsCode(true);
+      else setKError(errorMessage(error));
     } finally {
       setKBusy(false);
     }
@@ -168,7 +172,7 @@ export function OnboardingPage(): React.JSX.Element {
         <CardContent className="flex flex-col gap-5 p-7">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="grid size-9 place-items-center rounded-md bg-gradient-to-br from-primary to-accent text-base font-black text-white">K</div>
+              <KlymonLogo size={36} className="shrink-0" />
               <div>
                 <p className="text-sm font-semibold">Klymon Launcher</p>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
@@ -312,6 +316,9 @@ export function OnboardingPage(): React.JSX.Element {
                         </div>
                         {klymonMode === 'register' ? (
                           <Input type="email" value={kEmail} onChange={(event) => setKEmail(event.target.value)} placeholder={t('platform.email')} autoComplete="email" />
+                        ) : null}
+                        {kNeedsCode && klymonMode === 'login' ? (
+                          <Input value={kCode} onChange={(event) => setKCode(event.target.value)} placeholder={t('platform.twoFactorCode')} autoComplete="one-time-code" autoFocus />
                         ) : null}
                         {kError ? <Alert variant="error">{kError}</Alert> : null}
                         <div className="flex items-center gap-2">

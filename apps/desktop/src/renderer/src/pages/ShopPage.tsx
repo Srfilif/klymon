@@ -1,51 +1,44 @@
 import { useState } from 'react';
 import { Coins, RotateCcw } from 'lucide-react';
-import type { CosmeticModel } from '@klymon/shared-types';
-import { errorMessage, invoke, useAsync, useEvent } from '../lib/api';
+import { errorMessage } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { useI18n, type TranslationKey } from '../lib/i18n';
-import { useProgressionProfile } from '../lib/progression';
 import { cn } from '../lib/utils';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { EmptyState, PageHeader, Spinner } from '../components/ui/misc';
 import { KlymonGate } from '../components/klymon/KlymonGate';
 import { CosmeticCard } from '../components/progression/CosmeticCard';
+import { useUnifiedCatalog } from '../lib/unified-catalog';
 
 const SLOTS = ['all', 'cape', 'wings', 'hat', 'particles', 'aura', 'trail', 'pet', 'emote', 'entrance', 'profile'] as const;
 const RARITIES = ['all', 'common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 
+/** One catalog: signed in, ownership, loadout and balance live in the Klymon account; otherwise they stay local. */
 export function ShopPage(): React.JSX.Element {
   const { t } = useI18n();
   const { toast } = useApp();
-  const profile = useProgressionProfile();
-  const catalog = useAsync<CosmeticModel[]>(() => invoke('progression:catalog'), []);
+  const { signedIn, items: data, balance, profile, loading, error, reload, equip, buy } = useUnifiedCatalog();
+  const catalog = { loading, error };
   const [slot, setSlot] = useState<(typeof SLOTS)[number]>('all');
   const [rarity, setRarity] = useState<(typeof RARITIES)[number]>('all');
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEvent('data:changed', ({ scope }) => {
-    if (scope === 'progression') catalog.reload();
-  });
-
   const run = async (id: string, action: () => Promise<unknown>): Promise<void> => {
     setBusyId(id);
     try {
       await action();
-      catalog.reload();
-      profile.reload();
-    } catch (error) {
-      toast(errorMessage(error), 'error');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
     } finally {
       setBusyId(null);
     }
   };
 
-  const items = (catalog.data ?? []).filter(
+  const items = data.filter(
     (entry) => (slot === 'all' || entry.slot === slot) && (rarity === 'all' || entry.rarity === rarity) && (!ownedOnly || entry.owned),
   );
-  const balance = profile.data?.balance ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -59,14 +52,14 @@ export function ShopPage(): React.JSX.Element {
               <span className="font-bold">{balance}</span>
               <span className="text-muted-foreground">{t('prog.points')}</span>
             </Badge>
-            <Button variant="ghost" size="icon" onClick={() => { catalog.reload(); profile.reload(); }} aria-label={t('common.retry')}>
+            <Button variant="ghost" size="icon" onClick={reload} aria-label={t('common.retry')}>
               <RotateCcw className="size-4" />
             </Button>
           </div>
         }
       />
 
-      <KlymonGate />
+      {signedIn ? null : <KlymonGate />}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {SLOTS.map((entry) => (
@@ -112,7 +105,7 @@ export function ShopPage(): React.JSX.Element {
       {catalog.loading ? <Spinner label={t('common.loading')} /> : null}
       {catalog.error ? <p className="text-xs text-destructive">{catalog.error}</p> : null}
       {!catalog.loading && !catalog.error && items.length === 0 ? (
-        <EmptyState title={t('prog.shop.empty')} description={t('prog.localOnly')} />
+        <EmptyState title={t('prog.shop.empty')} />
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((entry) => (
@@ -121,13 +114,13 @@ export function ShopPage(): React.JSX.Element {
             cosmetic={entry}
             balance={balance}
             busy={busyId === entry.id}
-            onBuy={(id) => void run(id, () => invoke('progression:buy', { id }))}
-            onEquip={(id) => void run(id, () => invoke('progression:equip', { id }))}
-            onUnequip={(slotName) => void run(entry.id, () => invoke('progression:unequip', { slot: slotName }))}
+            onBuy={(id) => void run(id, () => buy(id))}
+            onEquip={(id) => void run(id, () => equip(entry.slot, id))}
+            onUnequip={(slotName) => void run(entry.id, () => equip(slotName, null))}
           />
         ))}
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('prog.localOnly')}</p>
+      {signedIn ? null : <p className="text-[11px] text-muted-foreground">{t('prog.localOnly')}</p>}
     </div>
   );
 }

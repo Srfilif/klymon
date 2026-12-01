@@ -13,6 +13,7 @@ import { Field, Input } from '../components/ui/input';
 import { Select } from '../components/ui/select';
 import { SkinViewer, type SkinAnimation, type SkinViewerHandle } from '../components/SkinViewer';
 import { SkinPreview2D } from '../components/SkinPreview2D';
+import { SkinFace, useSkinAssetUrl } from '../components/SkinFace';
 import { formatDate } from '../lib/utils';
 
 type Variant = 'classic' | 'slim';
@@ -22,7 +23,8 @@ type ConfirmAction = 'delete' | 'reset';
 export function SkinsPage(): React.JSX.Element {
   const { t } = useI18n();
   const { accounts, activeAccount, refreshAccounts, toast } = useApp();
-  const [accountId, setAccountId] = useState(activeAccount?.id ?? '');
+  // Skins always belong to the active game account; to manage another one, switch accounts from the sidebar.
+  const accountId = activeAccount?.id ?? '';
   const [selectedSkin, setSelectedSkin] = useState<string | null>(null);
   const [variant, setVariant] = useState<Variant>('classic');
   const [animation, setAnimation] = useState<SkinAnimation>('idle');
@@ -44,10 +46,6 @@ export function SkinsPage(): React.JSX.Element {
         : Promise.resolve({ skinUrl: null, capeUrl: null, variant: 'classic' as const, isLocal: false }),
     [accountId],
   );
-
-  useEffect(() => {
-    if (!accountId && activeAccount) setAccountId(activeAccount.id);
-  }, [activeAccount, accountId]);
 
   const account = accounts.find((entry) => entry.id === accountId) ?? null;
   const isPremium = account?.type === 'microsoft';
@@ -105,11 +103,11 @@ export function SkinsPage(): React.JSX.Element {
     }
   };
 
-  const applyLocal = async (): Promise<void> => {
-    if (!activeSkin || !accountId) return;
+  const applySkin = async (skinId: string): Promise<void> => {
+    if (!accountId) return;
     setBusy('apply');
     try {
-      await invoke('skins:apply-local', { skinId: activeSkin.id, accountId });
+      await invoke('skins:apply-local', { skinId, accountId });
       toast(t('skins.apply'), 'success');
       await reloadAll();
     } catch (error) {
@@ -117,6 +115,12 @@ export function SkinsPage(): React.JSX.Element {
     } finally {
       setBusy(null);
     }
+  };
+
+  const applyLocal = async (): Promise<void> => {
+    if (!activeSkin) return;
+    setSelectedSkin(activeSkin.id);
+    await applySkin(activeSkin.id);
   };
 
   const upload = async (): Promise<void> => {
@@ -197,13 +201,6 @@ export function SkinsPage(): React.JSX.Element {
         subtitle={t('skins.subtitle')}
         actions={
           <>
-            <Select
-              className="w-44"
-              value={accountId}
-              onValueChange={setAccountId}
-              options={accounts.map((entry) => ({ value: entry.id, label: entry.name }))}
-              placeholder={t('accounts.empty')}
-            />
             <Button variant="outline" onClick={() => setPlayerDialogOpen(true)}>
               <UserRoundSearch className="size-4" /> {t('skins.importPlayer')}
             </Button>
@@ -214,7 +211,7 @@ export function SkinsPage(): React.JSX.Element {
         }
       />
 
-      {!account ? <Alert variant="info">{t('skins.noAccount')}</Alert> : null}
+      {!account ? <Alert variant="info">{t('skins.noAccount')}</Alert> : <Alert variant="info">{t('skins.localModeHint', { name: account.name })}</Alert>}
       {account?.type === 'offline' ? <Alert variant="info">{t('skins.offlineNote')}</Alert> : null}
 
       <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
@@ -241,7 +238,15 @@ export function SkinsPage(): React.JSX.Element {
               </Button>
             </div>
 
-            <div className="relative flex h-[360px] items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-primary/10 to-transparent p-2">
+            <div className="relative flex h-[360px] items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-gradient-to-b from-primary/20 via-accent/5 to-transparent p-2">
+              <div
+                className="pointer-events-none absolute left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/15 blur-3xl"
+                aria-hidden
+              />
+              <div
+                className="pointer-events-none absolute inset-x-8 bottom-6 h-10 rounded-[100%] bg-black/40 blur-xl"
+                aria-hidden
+              />
               {previewMode === '3d' ? (
                 <SkinViewer
                   ref={viewerRef}
@@ -253,6 +258,7 @@ export function SkinsPage(): React.JSX.Element {
                   animation={animation}
                   autoRotate={autoRotate}
                   label={t('skins.preview3dLabel')}
+                  className="relative"
                 />
               ) : (
                 <SkinPreview2D skinUrl={shownUrl} variant={variant} maxHeight={344} label={t('skins.preview2dLabel')} />
@@ -261,6 +267,12 @@ export function SkinsPage(): React.JSX.Element {
                 <Badge variant="success" className="absolute left-2 top-2 gap-1">
                   <Check className="size-3" /> {t('skins.applied')}
                 </Badge>
+              ) : null}
+              {activeSkin ? (
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-black/50 to-transparent px-3 pb-2 pt-6">
+                  <p className="truncate text-xs font-semibold">{activeSkin.name}</p>
+                  <Badge variant="muted">{activeSkin.variant === 'slim' ? t('skins.slim') : t('skins.classic')}</Badge>
+                </div>
               ) : null}
             </div>
 
@@ -398,20 +410,31 @@ export function SkinsPage(): React.JSX.Element {
                   <div
                     key={skin.id}
                     className={`group flex items-center gap-2 rounded-md border p-2 transition-colors ${
-                      activeSkin?.id === skin.id ? 'border-primary/60 bg-primary/10' : 'border-border hover:border-border/80'
+                      activeSkin?.id === skin.id
+                        ? 'border-primary/60 bg-primary/10 ring-1 ring-primary/40'
+                        : 'border-border hover:border-primary/30 hover:bg-muted/40'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => setSelectedSkin(skin.id)}
+                      onDoubleClick={() => {
+                        setSelectedSkin(skin.id);
+                        void applySkin(skin.id);
+                      }}
                       className="focus-ring flex min-w-0 flex-1 items-center gap-2 text-left"
                       aria-label={skin.name}
+                      title={t('skins.apply')}
                     >
                       <SkinFace filePath={skin.filePath} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1">
                           <span className="truncate text-xs font-medium">{skin.name}</span>
-                          {skin.isActive ? <Check className="size-3 shrink-0 text-emerald-400" aria-hidden /> : null}
+                          {skin.isActive ? (
+                            <Badge variant="success" className="shrink-0 px-1 py-0 text-[9px]">
+                              {t('skins.applied')}
+                            </Badge>
+                          ) : null}
                         </span>
                         <span className="block truncate text-[10px] text-muted-foreground">
                           {formatDate(skin.createdAt)} · {skin.variant === 'slim' ? t('skins.slim') : t('skins.classic')}
@@ -538,51 +561,4 @@ export function SkinsPage(): React.JSX.Element {
       </Dialog>
     </div>
   );
-}
-
-/** Resolves an absolute skin path into an `klymon-media://` URL. */
-function useSkinAssetUrl(path: string | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    if (!path) {
-      setUrl(null);
-      return;
-    }
-    invoke('app:asset-url', { path })
-      .then((value) => {
-        if (!cancelled) setUrl(value);
-      })
-      .catch(() => {
-        if (!cancelled) setUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [path]);
-  return url;
-}
-
-/** Renders the 8x8 head (with its hat overlay) from a skin texture, pixel-crisp. */
-function SkinFace({ filePath }: { filePath: string }): React.JSX.Element {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const url = useSkinAssetUrl(filePath);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !url) return;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    const image = new Image();
-    image.onload = () => {
-      context.imageSmoothingEnabled = false;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 8, 8, 8, 8, 0, 0, canvas.width, canvas.height);
-      // Hat/head overlay; absent or transparent on skins without one.
-      context.drawImage(image, 40, 8, 8, 8, 0, 0, canvas.width, canvas.height);
-    };
-    image.src = url;
-  }, [url]);
-
-  return <canvas ref={canvasRef} width={48} height={48} className="size-12 shrink-0 rounded border border-border/60 bg-muted" aria-hidden />;
 }

@@ -86,10 +86,12 @@ export const SkinViewer = forwardRef<
       canvas,
       width,
       height,
-      background: 'transparent',
       enableControls: true,
     };
     const viewer = new SkinViewer3D(options);
+    // Transparent canvas so the parent gradient shows through. NOTE: the
+    // string 'transparent' is NOT valid here — three.js falls back to white.
+    viewer.background = null;
     viewer.fov = 50;
     viewer.zoom = DEFAULT_ZOOM;
     viewer.autoRotate = true;

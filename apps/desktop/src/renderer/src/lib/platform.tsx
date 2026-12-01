@@ -18,7 +18,7 @@ interface PlatformContextValue {
   signedIn: boolean;
   refresh: () => Promise<void>;
   refreshProfile: () => Promise<void>;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string, totpCode?: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateBio: (bio: string | null) => Promise<PlatformProfileModel>;
@@ -84,8 +84,8 @@ export function PlatformProvider({ children }: { children: ReactNode }): React.J
   });
 
   const login = useCallback(
-    async (identifier: string, password: string) => {
-      await invoke('platform:login', { identifier, password });
+    async (identifier: string, password: string, totpCode?: string) => {
+      await invoke('platform:login', { identifier, password, ...(totpCode ? { totpCode } : {}) });
       await refresh();
     },
     [refresh],

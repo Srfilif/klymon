@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Download, Terminal, Users, X } from 'lucide-react';
+import { Download, Terminal, X } from 'lucide-react';
 import { useApp } from '../../lib/app-context';
 import { useI18n } from '../../lib/i18n';
 import { usePlatform } from '../../lib/platform';
@@ -12,7 +12,10 @@ import { Progress, Spinner } from '../ui/misc';
 import { ConsoleDrawer } from './ConsoleDrawer';
 import { CrashDialog } from './CrashDialog';
 import { MusicMiniPlayer } from './MusicMiniPlayer';
+import { AccountSwitcher } from './AccountSwitcher';
+import { LocalSkinsImportDialog } from './LocalSkinsImportDialog';
 import { SidebarNav } from './SidebarNav';
+import { KlymonLogo } from '../ui/KlymonLogo';
 
 export function Shell(): React.JSX.Element {
   const { t } = useI18n();
@@ -31,41 +34,14 @@ export function Shell(): React.JSX.Element {
       <div className="relative z-10 flex min-h-0 flex-1">
         <aside className="flex w-[236px] shrink-0 flex-col gap-4 border-r border-border/70 bg-surface/70 px-3 py-4 backdrop-blur-xl">
           <div className="flex items-center gap-2.5 px-2">
-            <div className="grid size-9 place-items-center rounded-md bg-gradient-to-br from-primary to-accent text-base font-black text-white shadow-lg shadow-primary/30">
-              K
-            </div>
+            <KlymonLogo size={36} className="shrink-0 drop-shadow-lg" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold leading-tight">Klymon</p>
               <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Launcher</p>
             </div>
           </div>
 
-          <NavLink
-            to="/accounts"
-            className="focus-ring flex items-center gap-2.5 rounded-md border border-border/60 bg-surface-raised/60 px-2.5 py-2 hover:border-primary/40"
-          >
-            {activeAccount ? (
-              <>
-                <div className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary/20 text-xs font-bold uppercase text-primary">
-                  {activeAccount.name.slice(0, 2)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold">{activeAccount.name}</p>
-                  <p className="truncate text-[10px] text-muted-foreground">
-                    {activeAccount.type === 'microsoft' ? t('accounts.premium') : `${t('accounts.offline')} · ${shortUuid(activeAccount.uuid)}`}
-                  </p>
-                </div>
-                <span className={cn('size-1.5 rounded-full', activeAccount.sessionValid ? 'bg-success' : 'bg-warning')} />
-              </>
-            ) : (
-              <>
-                <div className="grid size-8 shrink-0 place-items-center rounded-sm bg-muted text-muted-foreground">
-                  <Users className="size-4" />
-                </div>
-                <p className="text-xs text-muted-foreground">{t('accounts.empty')}</p>
-              </>
-            )}
-          </NavLink>
+          <AccountSwitcher />
 
           <SidebarNav />
 
@@ -127,6 +103,7 @@ export function Shell(): React.JSX.Element {
           <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-24">
               <Outlet />
+      <LocalSkinsImportDialog />
             </div>
           </main>
 

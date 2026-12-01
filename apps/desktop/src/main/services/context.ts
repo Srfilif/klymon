@@ -32,6 +32,10 @@ import { MusicManager } from '@klymon/music-manager';
 import type { IpcEventMap, IpcEventName, MinecraftVersionSummary, VersionType } from '@klymon/shared-types';
 import { SafeSecretStore } from './secrets';
 import { PlatformAuthService } from './platform';
+import { PlatformAccountService } from './platform-account';
+import { PlatformSkinsService } from './platform-skins';
+import { ProgressionPublisher } from './progression-publisher';
+import { installSkinPack } from './skin-pack';
 import { SettingsService } from './settings';
 import { SyncService } from './sync';
 import { AccountService } from './accounts';
@@ -81,6 +85,9 @@ export interface AppContext {
   secretsAvailable: boolean;
   settings: SettingsService;
   platform: PlatformAuthService;
+  platformSkins: PlatformSkinsService;
+  platformAccount: PlatformAccountService;
+  progressionPublisher: ProgressionPublisher;
   sync: SyncService;
   auth: MicrosoftAuthService;
   accounts: AccountService;
@@ -241,10 +248,14 @@ export async function createAppContext(options: {
   const news = new NewsService(repos.cache, logger, APP_VERSION);
   const crash = new CrashService(instances);
 
+  // Created once the platform session exists; every progression change nudges it.
+  let progressionPublisher: ProgressionPublisher | null = null;
+
   const progression = new ProgressionService({
     repo: repos.progression,
     logger,
     displayName: () => accounts.active()?.name ?? 'Jugador',
+    isSignedIn: () => platform.status().signedIn,
     resolveClientGameDir: () => {
       const storedId = settingsService.get().clientInstanceId;
       if (storedId) {
@@ -260,6 +271,7 @@ export async function createAppContext(options: {
     emit: (event, payload) => {
       if (event === 'progression:reward') broadcast('progression:reward', payload as IpcEventMap['progression:reward']);
       else broadcast('data:changed', payload as IpcEventMap['data:changed']);
+      progressionPublisher?.schedule();
     },
   });
 
@@ -270,6 +282,26 @@ export async function createAppContext(options: {
     logger,
     launcherVersion: APP_VERSION,
   });
+
+  const platformSkins = new PlatformSkinsService({ platform, skins, logger, accountUuid: (id) => accounts.list().find((account) => account.id === id)?.uuid ?? null });
+  progressionPublisher = new ProgressionPublisher({
+    progression,
+    platform,
+    logger,
+    playSessions: () =>
+      repos.activity
+        .list(100)
+        .filter((row) => row.kind === 'session' && row.detail)
+        .flatMap((row) => {
+          try {
+            const detail = JSON.parse(row.detail ?? '') as Record<string, unknown>;
+            return [{ id: row.id, accountUuid: String(detail.accountUuid), accountName: String(detail.accountName), accountKind: detail.accountKind as 'microsoft' | 'offline' | 'manual', instance: String(detail.instance), startedAt: String(detail.startedAt), seconds: Number(detail.seconds) }];
+          } catch {
+            return [];
+          }
+        }),
+  });
+  const platformAccount = new PlatformAccountService(platform);
 
   const game = new GameService({
     paths,
@@ -322,6 +354,7 @@ export async function createAppContext(options: {
     modrinth: new ModrinthClient(),
     progression,
     logger,
+    syncSkinPack: async (gameDir) => installSkinPack(gameDir, await platformSkins.activeTexture(accounts.active()?.uuid), logger),
     // Dev builds read the resources straight from the repo; packaged builds get
     // them through electron-builder's `extraResources`.
     clientModDir: app.isPackaged
@@ -365,6 +398,9 @@ export async function createAppContext(options: {
     secretsAvailable: secrets.available,
     settings: settingsService,
     platform,
+    platformSkins,
+    platformAccount,
+    progressionPublisher,
     sync,
     auth,
     accounts,

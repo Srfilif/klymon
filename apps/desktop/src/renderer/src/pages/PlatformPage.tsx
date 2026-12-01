@@ -37,6 +37,17 @@ import { Dialog } from '../components/ui/dialog';
 import { Field, Input, Textarea } from '../components/ui/input';
 import { Select } from '../components/ui/select';
 import { InputWithIcon, PasswordField, StrengthBar } from '../components/klymon/PasswordField';
+import { KlymonLogo } from '../components/ui/KlymonLogo';
+import { SecurityCard } from '../components/klymon/SecurityCard';
+import { SessionsCard } from '../components/klymon/SessionsCard';
+import { PlatformProfileEditor } from '../components/PlatformProfileEditor';
+
+/** Opens a web dashboard route (email-link flows such as password reset). */
+async function openDashboard(path: string): Promise<void> {
+  const settings = await invoke('settings:get');
+  const url = `${settings.platformWebUrl.replace(/\/$/, '')}/#${path}`;
+  await invoke('app:open-external', { url }).catch(() => undefined);
+}
 
 const NAMESPACES = ['launcher-settings', 'loadout', 'client-config', 'keybindings'];
 
@@ -55,6 +66,8 @@ export function PlatformPage(): React.JSX.Element {
       {platform.signedIn ? <SignedInCard /> : <AuthCard />}
       {platform.signedIn ? <MinecraftCard /> : null}
       {platform.signedIn ? <SyncCard /> : null}
+      {platform.signedIn ? <SecurityCard /> : null}
+      {platform.signedIn ? <SessionsCard /> : null}
       <ServerCard />
     </div>
   );
@@ -65,7 +78,6 @@ export function PlatformPage(): React.JSX.Element {
 function AuthCard(): React.JSX.Element {
   const { t } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [resetOpen, setResetOpen] = useState(false);
   return (
     <Card className="relative mx-auto w-full max-w-md overflow-hidden border-primary/25">
       <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" aria-hidden />
@@ -75,9 +87,7 @@ function AuthCard(): React.JSX.Element {
       />
       <CardContent className="relative space-y-5 p-6">
         <div className="flex flex-col items-center gap-2.5 text-center">
-          <div className="grid size-13 place-items-center rounded-2xl bg-gradient-to-br from-primary to-accent p-3 text-2xl font-black text-white shadow-lg shadow-primary/30">
-            K
-          </div>
+          <KlymonLogo size={52} className="drop-shadow-lg" />
           <div>
             <h2 className="text-lg font-semibold tracking-tight">{t('platform.welcome')}</h2>
             <p className="mt-0.5 max-w-70 text-xs text-muted-foreground">{t('platform.welcomeHint')}</p>
@@ -100,7 +110,7 @@ function AuthCard(): React.JSX.Element {
         </div>
 
         {mode === 'login' ? (
-          <LoginForm onForgot={() => setResetOpen(true)} onSwitch={() => setMode('register')} />
+          <LoginForm onSwitch={() => setMode('register')} />
         ) : (
           <RegisterForm onSwitch={() => setMode('login')} />
         )}
@@ -110,8 +120,6 @@ function AuthCard(): React.JSX.Element {
           <Perk icon={<Cloud className="size-4 text-accent" />} text={t('platform.perk.sync')} />
           <Perk icon={<ShieldCheck className="size-4 text-success" />} text={t('platform.perk.secure')} />
         </ul>
-
-        <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
       </CardContent>
     </Card>
   );
@@ -154,12 +162,14 @@ function TabButton({
   );
 }
 
-function LoginForm({ onForgot, onSwitch }: { onForgot: () => void; onSwitch: () => void }): React.JSX.Element {
+function LoginForm({ onSwitch }: { onSwitch: () => void }): React.JSX.Element {
   const { t } = useI18n();
   const { toast } = useApp();
   const { login } = usePlatform();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -174,10 +184,11 @@ function LoginForm({ onForgot, onSwitch }: { onForgot: () => void; onSwitch: () 
     setBusy(true);
     setServerError(null);
     try {
-      await login(identifier.trim(), password);
+      await login(identifier.trim(), password, needsCode ? totpCode.trim() : undefined);
       toast(t('platform.loggedIn'), 'success');
     } catch (error) {
-      setServerError(errorMessage(error));
+      if (errorMessage(error) === 'TWO_FACTOR_REQUIRED') setNeedsCode(true);
+      else setServerError(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -201,12 +212,17 @@ function LoginForm({ onForgot, onSwitch }: { onForgot: () => void; onSwitch: () 
       <Field label={t('platform.password')} error={errors.password}>
         <PasswordField value={password} onChange={setPassword} autoComplete="current-password" icon={<LockKeyhole className="size-4" />} />
       </Field>
+      {needsCode ? (
+        <Field label={t('platform.twoFactorCode')} hint={t('platform.twoFactorHint')}>
+          <Input value={totpCode} onChange={(event) => setTotpCode(event.target.value)} autoComplete="one-time-code" autoFocus spellCheck={false} className="h-10" />
+        </Field>
+      ) : null}
       {serverError ? <Alert variant="error">{serverError}</Alert> : null}
       <Button type="submit" className="h-10 w-full font-semibold shadow-lg shadow-primary/25" loading={busy}>
         <LogIn className="size-4" /> {t('platform.login')}
       </Button>
       <div className="flex items-center justify-between text-xs">
-        <button type="button" onClick={onForgot} className="focus-ring text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <button type="button" onClick={() => void openDashboard('/forgot')} className="focus-ring text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           {t('platform.forgotPassword')}
         </button>
         <button type="button" onClick={onSwitch} className="focus-ring font-medium text-primary underline-offset-4 hover:underline">
@@ -306,124 +322,16 @@ function RegisterForm({ onSwitch }: { onSwitch: () => void }): React.JSX.Element
   );
 }
 
-function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }): React.JSX.Element {
-  const { t } = useI18n();
-  const [step, setStep] = useState<'email' | 'code'>('email');
-  const [email, setEmail] = useState('');
-  const [token, setToken] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const close = (next: boolean): void => {
-    if (!next) {
-      setStep('email');
-      setError(null);
-      setInfo(null);
-      setToken('');
-      setPassword('');
-    }
-    onOpenChange(next);
-  };
-
-  const sendCode = async (): Promise<void> => {
-    if (!isValidEmail(email)) {
-      setError(t('platform.error.email'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await invoke('platform:request-password-reset', { email: email.trim() });
-      setInfo(t('platform.resetEmailSent'));
-      setStep('code');
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmReset = async (): Promise<void> => {
-    if (token.trim().length < 8) {
-      setError(t('platform.error.token'));
-      return;
-    }
-    if (!isValidPassword(password)) {
-      setError(t('platform.error.passwordShort'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await invoke('platform:reset-password', { token: token.trim(), newPassword: password });
-      setInfo(t('platform.resetDone'));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={close} title={t('platform.resetTitle')} description={t('platform.resetHint')}>
-      <div className="flex flex-col gap-3">
-        {step === 'email' ? (
-          <>
-            <Field label={t('platform.resetEmailLabel')}>
-              <InputWithIcon icon={<Mail className="size-4" />}>
-                <Input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  autoComplete="email"
-                  autoFocus
-                  placeholder="steve@example.com"
-                  className="h-10 pl-9"
-                />
-              </InputWithIcon>
-            </Field>
-            <Button onClick={() => void sendCode()} loading={busy} className="h-10 font-semibold shadow-lg shadow-primary/25">
-              {t('platform.resetSend')}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Field label={t('platform.resetToken')}>
-              <InputWithIcon icon={<KeyRound className="size-4" />}>
-                <Input value={token} onChange={(event) => setToken(event.target.value)} spellCheck={false} autoFocus className="h-10 pl-9 font-mono" />
-              </InputWithIcon>
-            </Field>
-            <Field label={t('platform.resetNewPassword')} hint={t('platform.passwordHint')}>
-              <PasswordField value={password} onChange={setPassword} autoComplete="new-password" icon={<LockKeyhole className="size-4" />} />
-            </Field>
-            <Button onClick={() => void confirmReset()} loading={busy} className="h-10 font-semibold shadow-lg shadow-primary/25">
-              {t('platform.resetConfirm')}
-            </Button>
-          </>
-        )}
-        {info ? <Alert variant="success">{info}</Alert> : null}
-        {error ? <Alert variant="error">{error}</Alert> : null}
-      </div>
-    </Dialog>
-  );
-}
-
 // ── Signed-in: account overview ──────────────────────────────────────────────
 
 function SignedInCard(): React.JSX.Element {
   const { t } = useI18n();
   const { toast } = useApp();
-  const { status, profile, profileLoading, profileError, logout, updateBio, profileLinks, refreshProfile, requestVerification } = useExtendedPlatform();
-  const [bioDraft, setBioDraft] = useState<string | null>(null);
-  const [savingBio, setSavingBio] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const { status, profile, profileLoading, profileError, logout, profileLinks } = usePlatform();
   const [signingOut, setSigningOut] = useState(false);
 
   const username = profile?.username ?? status?.username ?? '?';
   const links = profileLinks();
-  const bio = bioDraft ?? profile?.bio ?? '';
 
   const copy = async (text: string, message: string): Promise<void> => {
     try {
@@ -431,32 +339,6 @@ function SignedInCard(): React.JSX.Element {
       toast(message, 'success');
     } catch (error) {
       toast(errorMessage(error), 'error');
-    }
-  };
-
-  const saveBio = async (): Promise<void> => {
-    setSavingBio(true);
-    try {
-      await updateBio(bio.trim() === '' ? null : bio.trim());
-      setBioDraft(null);
-      toast(t('platform.bioSaved'), 'success');
-    } catch (error) {
-      toast(errorMessage(error), 'error');
-    } finally {
-      setSavingBio(false);
-    }
-  };
-
-  const verify = async (): Promise<void> => {
-    setVerifying(true);
-    try {
-      const result = await requestVerification();
-      toast(result.alreadyVerified ? t('platform.alreadyVerified') : t('platform.verifySent'), 'success');
-      await refreshProfile();
-    } catch (error) {
-      toast(errorMessage(error), 'error');
-    } finally {
-      setVerifying(false);
     }
   };
 
@@ -535,20 +417,7 @@ function SignedInCard(): React.JSX.Element {
               </div>
             </div>
 
-            <Field label={t('platform.bio')}>
-              <Textarea
-                value={bio}
-                maxLength={280}
-                rows={2}
-                placeholder={t('platform.bioPlaceholder')}
-                onChange={(event) => setBioDraft(event.target.value)}
-              />
-            </Field>
-            {bioDraft !== null && bioDraft !== (profile.bio ?? '') ? (
-              <Button size="sm" loading={savingBio} onClick={() => void saveBio()}>
-                {t('common.save')}
-              </Button>
-            ) : null}
+            <PlatformProfileEditor profile={profile} />
 
             <div className="flex flex-wrap gap-2">
               {links ? (
@@ -556,11 +425,9 @@ function SignedInCard(): React.JSX.Element {
                   <Link2 className="size-3.5" /> {t('platform.shareProfile')}
                 </Button>
               ) : null}
-              {!profile.emailVerified ? (
-                <Button size="sm" variant="outline" loading={verifying} onClick={() => void verify()}>
-                  {t('platform.verifyEmail')}
-                </Button>
-              ) : null}
+              <Button size="sm" variant="outline" onClick={() => void openDashboard('/security')}>
+                <ShieldCheck className="size-3.5" /> {t('kacct.security')}
+              </Button>
               <Link to="/profile" className="focus-ring inline-flex h-8 items-center gap-2 rounded-md border border-border px-3 text-xs font-medium hover:bg-muted">
                 {t('prog.profile.klymon.goAccount')}
               </Link>
@@ -570,15 +437,6 @@ function SignedInCard(): React.JSX.Element {
       </CardContent>
     </Card>
   );
-}
-
-/** usePlatform plus the verification helper (kept out of the global context). */
-function useExtendedPlatform(): ReturnType<typeof usePlatform> & { requestVerification: () => Promise<{ alreadyVerified: boolean }> } {
-  const platform = usePlatform();
-  return {
-    ...platform,
-    requestVerification: () => invoke('platform:request-verification'),
-  };
 }
 
 // ── Signed-in: linked Minecraft accounts ─────────────────────────────────────
@@ -650,6 +508,9 @@ function MinecraftCard(): React.JSX.Element {
             <li key={entry.id} className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{entry.username}</p>
+                <p className="truncate text-[10px] text-muted-foreground">
+                  {entry.kind === 'microsoft' ? t('accounts.premium') : entry.kind === 'offline' ? t('accounts.offline') : t('platform.kindManual')} · {t('platform.inGameName')}
+                </p>
                 <p className="truncate font-mono text-[10px] text-muted-foreground">{entry.uuid}</p>
               </div>
               {entry.verified ? <Badge variant="success">{t('platform.verified')}</Badge> : <Badge variant="muted">{t('platform.notVerified')}</Badge>}
@@ -815,17 +676,23 @@ function ServerCard(): React.JSX.Element {
   const { t } = useI18n();
   const { toast, updateSettings } = useApp();
   const { status } = usePlatform();
+  const { settings } = useApp();
   const [apiUrl, setApiUrl] = useState(status?.apiUrl ?? '');
+  const [webUrl, setWebUrl] = useState(settings?.platformWebUrl ?? '');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setApiUrl(status?.apiUrl ?? '');
   }, [status?.apiUrl]);
 
+  useEffect(() => {
+    setWebUrl(settings?.platformWebUrl ?? '');
+  }, [settings?.platformWebUrl]);
+
   const save = async (): Promise<void> => {
     setBusy(true);
     try {
-      await updateSettings({ platformApiUrl: apiUrl.trim() });
+      await updateSettings({ platformApiUrl: apiUrl.trim(), platformWebUrl: webUrl.trim() });
       toast(t('platform.saved'), 'success');
     } catch {
       // updateSettings already toasts the error.
@@ -840,6 +707,9 @@ function ServerCard(): React.JSX.Element {
       <div className="space-y-3 px-4 pb-4">
         <Field label={t('platform.apiUrl')} hint={t('platform.apiUrlHint')}>
           <Input value={apiUrl} onChange={(event) => setApiUrl(event.target.value)} spellCheck={false} />
+        </Field>
+        <Field label={t('kacct.webUrl')} hint={t('kacct.webUrlHint')}>
+          <Input value={webUrl} onChange={(event) => setWebUrl(event.target.value)} spellCheck={false} />
         </Field>
         <Button variant="secondary" loading={busy} onClick={() => void save()}>
           {t('common.save')}

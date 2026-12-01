@@ -44,6 +44,7 @@ export class SettingsService {
       fontScale: 1,
       clientInstanceId: null,
       platformApiUrl: 'http://localhost:3001',
+      platformWebUrl: 'http://localhost:3002',
       syncProfileId: null,
     };
     this.cache = this.load();

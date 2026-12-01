@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { PACK_ICON_PNG } from './branding-icon';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -11,7 +12,7 @@ import { strToU8, zipSync } from 'fflate';
  * no third-party art and never depends on a download.
  */
 export const BRANDING_PACK_NAME = 'klymon-branding.zip';
-export const BRANDING_VERSION = 1;
+export const BRANDING_VERSION = 2;
 export const BRANDING_PACK_FORMAT = 34; // Minecraft 1.21 – 1.21.1
 
 const PACK_ID = `file/${BRANDING_PACK_NAME}`;
@@ -272,7 +273,7 @@ export function buildBrandingFiles(): Record<string, Uint8Array> {
         2,
       ),
     ),
-    'pack.png': encodePng(64, 64, renderPackIcon()),
+    'pack.png': PACK_ICON_PNG,
     'assets/minecraft/texts/splashes.txt': strToU8(`${SPLASHES.join('\n')}\n`),
     'assets/minecraft/textures/gui/title/background/panorama_overlay.png': encodePng(
       FACE_SIZE,
@@ -299,7 +300,7 @@ export function buildBrandingArchive(): Uint8Array {
  * Adds the pack (and keeps it compatible) inside an `options.txt` payload.
  * Existing settings and pack order are preserved.
  */
-export function mergeOptions(text: string | null): string {
+export function mergeOptions(text: string | null, packId: string = PACK_ID): string {
   const lines = (text ?? '').split(/\r?\n/).filter((line, index, all) => line.length > 0 || index < all.length - 1);
   let found = false;
 
@@ -313,9 +314,9 @@ export function mergeOptions(text: string | null): string {
       } catch {
         packs = [];
       }
-      if (!packs.includes(PACK_ID)) {
+      if (!packs.includes(packId)) {
         const vanillaIndex = packs.indexOf('vanilla');
-        packs = vanillaIndex >= 0 ? [...packs.slice(0, vanillaIndex + 1), PACK_ID, ...packs.slice(vanillaIndex + 1)] : [PACK_ID, ...packs];
+        packs = vanillaIndex >= 0 ? [...packs.slice(0, vanillaIndex + 1), packId, ...packs.slice(vanillaIndex + 1)] : [packId, ...packs];
       }
       return `resourcePacks:${JSON.stringify(packs)}`;
     }
@@ -323,7 +324,7 @@ export function mergeOptions(text: string | null): string {
       try {
         const parsed: unknown = JSON.parse(line.slice('incompatibleResourcePacks:'.length));
         if (Array.isArray(parsed)) {
-          return `incompatibleResourcePacks:${JSON.stringify(parsed.filter((entry) => entry !== PACK_ID))}`;
+          return `incompatibleResourcePacks:${JSON.stringify(parsed.filter((entry) => entry !== packId))}`;
         }
       } catch {
         // Fall through and replace the broken value.
@@ -333,8 +334,27 @@ export function mergeOptions(text: string | null): string {
     return line;
   });
 
-  if (!found) merged.push(`resourcePacks:${JSON.stringify(['vanilla', PACK_ID])}`, 'incompatibleResourcePacks:[]');
+  if (!found) merged.push(`resourcePacks:${JSON.stringify(['vanilla', packId])}`, 'incompatibleResourcePacks:[]');
   return `${merged.join('\n').replace(/\n+$/, '')}\n`;
+}
+
+/** Drops a pack from the enabled list (and from the incompatible list), leaving everything else as is. */
+export function removePackFromOptions(text: string, packId: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      for (const key of ['resourcePacks:', 'incompatibleResourcePacks:']) {
+        if (!line.startsWith(key)) continue;
+        try {
+          const parsed: unknown = JSON.parse(line.slice(key.length));
+          if (Array.isArray(parsed)) return `${key}${JSON.stringify(parsed.filter((entry) => entry !== packId))}`;
+        } catch {
+          // Leave a line we cannot parse untouched.
+        }
+      }
+      return line;
+    })
+    .join('\n');
 }
 
 async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
