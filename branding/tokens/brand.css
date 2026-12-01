@@ -1,0 +1,15 @@
+:root {
+  --klymon-violet: #7C5CFF;
+  --klymon-violet-light: #9D87FF;
+  --klymon-cyan: #2FC4FF;
+  --klymon-amber: #FFB84D;
+  --klymon-ink: #100E24;
+  --klymon-deep: #1B1740;
+  --klymon-mist: #F5F4FA;
+  --klymon-soft: #F4F2FF;
+  --klymon-text: #17152B;
+  --klymon-gradient: linear-gradient(135deg, #7C5CFF, #2FC4FF);
+  --klymon-gradient-dark: linear-gradient(135deg, #1B1740, #100E24);
+  --klymon-font-display: "Space Grotesk", system-ui, sans-serif;
+  --klymon-font-body: "Inter", system-ui, sans-serif;
+}

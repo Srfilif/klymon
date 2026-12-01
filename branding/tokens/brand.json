@@ -1,0 +1,21 @@
+{
+  "color": {
+    "violet": "#7C5CFF",
+    "cyan": "#2FC4FF",
+    "amber": "#FFB84D",
+    "ink": "#100E24",
+    "deep": "#1B1740",
+    "mist": "#F5F4FA",
+    "soft": "#F4F2FF",
+    "text": "#17152B",
+    "violet-light": "#9D87FF"
+  },
+  "gradient": {
+    "brand": "linear-gradient(135deg, #7C5CFF, #2FC4FF)",
+    "dark": "linear-gradient(135deg, #1B1740, #100E24)"
+  },
+  "font": {
+    "display": "Space Grotesk",
+    "body": "Inter"
+  }
+}
