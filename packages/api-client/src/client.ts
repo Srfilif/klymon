@@ -1,4 +1,4 @@
-import { ApiError, type AddonDependency, type AddonDetail, type AddonListItem, type AddonVersion, type AdminStats, type AdminUserRow, type PublisherKey, type Cosmetic, type Device, type DeviceCodeResponse, type DevicePreview, type DeviceTokenPending, type HandoffCode, type Inventory, type MinecraftAccount, type PublicProfile, type PublicUser, type Session, type SessionTokens, type SyncDocument, type SyncProfile, type SyncVersion, type SyncVersionDetail, type WalletBalance, type WalletEntry, type ApiErrorBody } from './types';
+import { ApiError, type AddonDependency, type AddonDetail, type AddonListItem, type AddonVersion, type AdminStats, type AdminUserRow, type PublisherKey, type Cosmetic, type Device, type DeviceCodeResponse, type DevicePreview, type DeviceTokenPending, type HandoffCode, type Inventory, type MinecraftAccount, type PlaySessionReport, type PlayOverview, type MinecraftAccountKind, type PublicProfile, type PublicUser, type Session, type SecurityOverview, type ProgressionSnapshot, type QuestClaimRequest, type StoredProgression, type CommunityQuery, type Skin, type SkinPage, type SkinUpload, type SkinUpdate, type SessionTokens, type ProfileUpdate, type TwoFactorSetup, type UserAlias, type SyncDocument, type SyncProfile, type SyncVersion, type SyncVersionDetail, type Achievement, type FriendsOverview, type NotificationList, type WalletBalance, type WalletEntry, type ApiErrorBody } from './types';
 
 export interface TokenStorage {
   loadRefresh(): string | null;
@@ -19,6 +19,8 @@ interface RequestOptions {
   body?: unknown;
   query?: Record<string, string | number | undefined>;
   retried?: boolean;
+  /** Parse the body as a Blob (binary downloads such as skin textures). */
+  responseType?: 'json' | 'blob';
 }
 
 /**
@@ -38,7 +40,8 @@ export class KlymonClient {
     this.baseUrl = options.baseUrl.replace(/\/$/, '');
     this.storage = options.storage;
     this.onAuthChange = options.onAuthChange;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    // Wrapped so browsers never call fetch with the client as `this` ("Illegal invocation").
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
 
   get signedIn(): boolean {
@@ -69,7 +72,7 @@ export class KlymonClient {
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
       });
     } catch {
-      throw new ApiError(0, 'NETWORK', 'Could not reach the Klymon API.');
+      throw new ApiError(0, 'NETWORK', `Could not reach the Klymon API at ${this.baseUrl}. Is it running and allowed by CORS?`);
     }
     if (response.status === 401 && options.auth !== false && !options.retried && this.storage.loadRefresh()) {
       // Single shared refresh across concurrent 401s; exactly one retry.
@@ -88,6 +91,7 @@ export class KlymonClient {
       throw await toApiError(response);
     }
     if (response.status === 204) return undefined as T;
+    if (options.responseType === 'blob') return (await response.blob()) as T;
     return (await response.json()) as T;
   }
 
@@ -110,6 +114,127 @@ export class KlymonClient {
     return tokens.accessToken;
   }
 
+  // ── Progression (launcher report) ───────────────────────────────────────
+
+  progression(): Promise<StoredProgression> {
+    return this.request<StoredProgression>('/progression', { method: 'GET' });
+  }
+
+  /** Web: ask the launcher to claim a completed quest (the launcher owns the points ledger). */
+  requestQuestClaim(questId: string): Promise<QuestClaimRequest> {
+    return this.request<QuestClaimRequest>('/progression/claims', { method: 'POST', body: { questId } });
+  }
+
+  /** Launcher: claims waiting to be applied. */
+  pendingQuestClaims(): Promise<QuestClaimRequest[]> {
+    return this.request<QuestClaimRequest[]>('/progression/claims/pending', { method: 'GET' });
+  }
+
+  requestTitle(titleId: string | null): Promise<{ titleRequest: string }> {
+    return this.request('/progression/title', { method: 'POST', body: { titleId } });
+  }
+
+  async ackQuestClaim(id: string, ok: boolean): Promise<void> {
+    await this.request<void>(`/progression/claims/${encodeURIComponent(id)}/ack`, { method: 'POST', body: { ok } });
+  }
+
+  publishProgression(snapshot: ProgressionSnapshot): Promise<{ updatedAt: string }> {
+    return this.request('/progression', { method: 'PUT', body: snapshot });
+  }
+
+  // ── Skins ───────────────────────────────────────────────────────────────
+
+  /** Uploads a 64x64 (or 64x32) PNG. `texture` is the file as base64, without a data: prefix. */
+  uploadSkin(input: SkinUpload): Promise<Skin> {
+    return this.request<Skin>('/skins', { method: 'POST', body: input });
+  }
+
+  getSkin(id: string): Promise<Skin> {
+    return this.request<Skin>(`/skins/${encodeURIComponent(id)}`, { method: 'GET' });
+  }
+
+  mySkins(): Promise<Skin[]> {
+    return this.request<Skin[]>('/skins/mine', { method: 'GET' });
+  }
+
+  /** Public explorer. Works signed out. */
+  communitySkins(query: CommunityQuery = {}): Promise<SkinPage> {
+    return this.request<SkinPage>('/skins/community', { method: 'GET', query: { ...query } });
+  }
+
+  updateSkin(id: string, input: SkinUpdate): Promise<Skin> {
+    return this.request<Skin>(`/skins/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
+  }
+
+  async deleteSkin(id: string): Promise<void> {
+    await this.request<void>(`/skins/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  /** Wears a skin from your library or the community, or takes it off with null. */
+  /** Makes a game account wear a skin (default: the profile account). Skins belong to game accounts. */
+  useSkin(skinId: string | null, accountId?: string): Promise<{ activeSkinId: string | null; accountId: string | null }> {
+    return this.request('/skins/active', { method: 'PUT', body: { skinId, ...(accountId ? { accountId } : {}) } });
+  }
+
+  /** PNG of a skin. Sends the access token, so private skins work for their owner. */
+  skinTexture(id: string): Promise<Blob> {
+    return this.request<Blob>(`/skins/${encodeURIComponent(id)}/texture`, { method: 'GET', responseType: 'blob' });
+  }
+
+  // ── Security & account ──────────────────────────────────────────────────
+
+  securityOverview(): Promise<SecurityOverview> {
+    return this.request<SecurityOverview>('/auth/security', { method: 'GET' });
+  }
+
+  changeEmail(input: { newEmail: string; password: string; code?: string }): Promise<{ devToken?: string }> {
+    return this.request('/auth/email/change', { method: 'POST', body: input });
+  }
+
+  async cancelEmailChange(): Promise<void> {
+    await this.request<void>('/auth/email/change', { method: 'DELETE' });
+  }
+
+  twoFactorSetup(): Promise<TwoFactorSetup> {
+    return this.request<TwoFactorSetup>('/auth/2fa/setup', { method: 'POST', body: {} });
+  }
+
+  twoFactorEnable(code: string): Promise<{ recoveryCodes: string[] }> {
+    return this.request('/auth/2fa/enable', { method: 'POST', body: { code } });
+  }
+
+  async twoFactorDisable(input: { password: string; code: string }): Promise<void> {
+    await this.request<void>('/auth/2fa/disable', { method: 'POST', body: input });
+  }
+
+  regenerateRecoveryCodes(input: { password: string; code: string }): Promise<{ recoveryCodes: string[] }> {
+    return this.request('/auth/2fa/recovery-codes', { method: 'POST', body: input });
+  }
+
+  /** Deactivates the account and ends every session; signing in again reactivates it. */
+  async disableAccount(input: { password: string; code?: string }): Promise<void> {
+    await this.request<void>('/auth/account/disable', { method: 'POST', body: input });
+    this.setTokens(null, null);
+  }
+
+  /** Permanent deletion. `confirmUsername` must equal the username. */
+  async deleteAccount(input: { password: string; code?: string; confirmUsername: string }): Promise<void> {
+    await this.request<void>('/auth/account/delete', { method: 'POST', body: input });
+    this.setTokens(null, null);
+  }
+
+  aliases(): Promise<UserAlias[]> {
+    return this.request<UserAlias[]>('/users/me/aliases', { method: 'GET' });
+  }
+
+  addAlias(alias: string): Promise<UserAlias> {
+    return this.request<UserAlias>('/users/me/aliases', { method: 'POST', body: { alias } });
+  }
+
+  async removeAlias(id: string): Promise<void> {
+    await this.request<void>(`/users/me/aliases/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   // ── Auth ────────────────────────────────────────────────────────────────
 
   async register(input: { username: string; email: string; password: string }): Promise<SessionTokens> {
@@ -118,7 +243,7 @@ export class KlymonClient {
     return tokens;
   }
 
-  async login(input: { identifier: string; password: string }): Promise<SessionTokens> {
+  async login(input: { identifier: string; password: string; totpCode?: string }): Promise<SessionTokens> {
     const tokens = await this.request<SessionTokens>('/auth/login', { method: 'POST', auth: false, body: input });
     this.setTokens(tokens.accessToken, tokens.refreshToken);
     return tokens;
@@ -203,7 +328,7 @@ export class KlymonClient {
     return this.request<MinecraftAccount[]>('/auth/minecraft', { method: 'GET' });
   }
 
-  linkMinecraft(input: { uuid: string; username: string; minecraftAccessToken?: string }): Promise<MinecraftAccount> {
+  linkMinecraft(input: { uuid: string; username: string; minecraftAccessToken?: string; kind?: MinecraftAccountKind }): Promise<MinecraftAccount> {
     return this.request<MinecraftAccount>('/auth/minecraft/link', { method: 'POST', body: input });
   }
 
@@ -221,7 +346,7 @@ export class KlymonClient {
     return this.request<PublicUser>('/users/me', { method: 'GET' });
   }
 
-  updateProfile(input: { bio: string | null }): Promise<PublicUser> {
+  updateProfile(input: ProfileUpdate): Promise<PublicUser> {
     return this.request<PublicUser>('/users/me', { method: 'PATCH', body: input });
   }
 
@@ -229,7 +354,60 @@ export class KlymonClient {
     return this.request<PublicProfile>(`/users/${encodeURIComponent(username)}`, { method: 'GET', auth: false });
   }
 
+  // ── Social: notifications, friends, achievements ────────────────────────
+
+  notifications(limit = 30): Promise<NotificationList> {
+    return this.request<NotificationList>('/notifications', { method: 'GET', query: { limit } });
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    await this.request<void>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' });
+  }
+
+  markAllNotificationsRead(): Promise<{ updated: number }> {
+    return this.request<{ updated: number }>('/notifications/read-all', { method: 'POST' });
+  }
+
+  async deleteNotification(id: string): Promise<void> {
+    await this.request<void>(`/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  friends(): Promise<FriendsOverview> {
+    return this.request<FriendsOverview>('/friends', { method: 'GET' });
+  }
+
+  requestFriend(username: string): Promise<{ id: string; status: 'pending' | 'accepted' }> {
+    return this.request('/friends/requests', { method: 'POST', body: { username } });
+  }
+
+  acceptFriend(id: string): Promise<{ id: string; status: 'accepted' }> {
+    return this.request(`/friends/requests/${encodeURIComponent(id)}/accept`, { method: 'POST' });
+  }
+
+  async removeFriend(id: string): Promise<void> {
+    await this.request<void>(`/friends/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  achievements(): Promise<Achievement[]> {
+    return this.request<Achievement[]>('/achievements', { method: 'GET' });
+  }
+
   // ── Wallet ──────────────────────────────────────────────────────────────
+
+  /** Launcher: reports finished play sessions (which Minecraft account played). Idempotent by id. */
+  reportPlaySessions(sessions: PlaySessionReport[]): Promise<{ stored: number }> {
+    return this.request('/play-sessions', { method: 'POST', body: { sessions } });
+  }
+
+  /** Per-account play totals plus the latest sessions. */
+  playSessions(limit = 30): Promise<PlayOverview> {
+    return this.request<PlayOverview>('/play-sessions', { method: 'GET', query: { limit } });
+  }
+
+  /** Launcher: reports earned points (idempotent per entry id; the server caps and dedupes). */
+  reportAwards(entries: Array<{ id: string; source: string; amount: number; dayKey: string }>): Promise<WalletBalance> {
+    return this.request<WalletBalance>('/wallet/awards', { method: 'POST', body: { entries } });
+  }
 
   wallet(): Promise<WalletBalance> {
     return this.request<WalletBalance>('/wallet', { method: 'GET' });
@@ -247,6 +425,11 @@ export class KlymonClient {
 
   inventory(): Promise<Inventory> {
     return this.request<Inventory>('/inventory', { method: 'GET' });
+  }
+
+  /** Claims a free, in-store cosmetic into the inventory. */
+  claim(cosmeticId: string): Promise<{ owned: boolean }> {
+    return this.request('/inventory/claim', { method: 'POST', body: { cosmeticId } });
   }
 
   purchase(cosmeticId: string): Promise<{ owned: boolean; balanceAfter: number }> {

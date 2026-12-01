@@ -29,6 +29,22 @@ import type {
   MusicTrack,
   NewsItem,
   PlatformMinecraftLinkModel,
+  PlatformSkinModel,
+  PlatformSkinPage,
+  PlatformAliasModel,
+  PlatformSessionModel,
+  PlatformSecurityModel,
+  PlatformTwoFactorSetup,
+  PlatformAddonPage,
+  PlatformAddonDetailModel,
+  PlatformDeviceModel,
+  PlatformNotificationList,
+  PlatformFriendsModel,
+  PlatformAchievementModel,
+  PlatformInventoryModel,
+  PlatformCosmeticModel,
+  PlatformProfileUpdate,
+  PlatformWalletModel,
   PlatformProfileModel,
   PlatformStatusModel,
   Playlist,
@@ -70,6 +86,7 @@ export const IPC_CHANNELS = [
   'app:import-background',
   'app:music-url',
   'app:restart',
+  'app:reset',
   'app:copy',
   'settings:get',
   'settings:update',
@@ -180,9 +197,53 @@ export const IPC_CHANNELS = [
   'platform:minecraft',
   'platform:link-minecraft',
   'platform:unlink-minecraft',
-  'platform:request-verification',
-  'platform:request-password-reset',
-  'platform:reset-password',
+  'platform:skins-mine',
+  'platform:skins-community',
+  'platform:skin-upload',
+  'platform:skin-update',
+  'platform:skin-delete',
+  'platform:skin-use',
+  'platform:skin-download',
+  'platform:skin-import-file',
+  'platform:skin-import-player',
+  'platform:skin-apply-microsoft',
+  'platform:skins-import-local',
+  'platform:skin-texture',
+  'platform:wallet',
+  'platform:catalog',
+  'platform:inventory',
+  'platform:purchase',
+  'platform:claim',
+  'platform:equip',
+  'platform:aliases',
+  'platform:alias-add',
+  'platform:alias-remove',
+  'platform:addons',
+  'platform:addon-detail',
+  'platform:security',
+  'platform:2fa-setup',
+  'platform:2fa-enable',
+  'platform:2fa-disable',
+  'platform:recovery-codes',
+  'platform:email-change',
+  'platform:email-change-cancel',
+  'platform:email-verify-request',
+  'platform:account-disable',
+  'platform:account-delete',
+  'platform:sessions',
+  'platform:session-revoke',
+  'platform:devices',
+  'platform:device-revoke',
+  'platform:change-password',
+  'platform:notifications',
+  'platform:notification-read',
+  'platform:notifications-read-all',
+  'platform:notification-delete',
+  'platform:friends',
+  'platform:friend-request',
+  'platform:friend-accept',
+  'platform:friend-remove',
+  'platform:achievements',
   'sync:status',
   'sync:profiles',
   'sync:select-profile',
@@ -262,6 +323,7 @@ export interface IpcContract {
   'app:import-background': { req: void; res: string | null };
   'app:music-url': { req: { path: string }; res: string };
   'app:restart': { req: void; res: void };
+  'app:reset': { req: { preferences: boolean; accounts: boolean; items: boolean; instances: boolean }; res: void };
   'app:copy': { req: { text: string }; res: void };
   'settings:get': { req: void; res: Settings };
   'settings:update': { req: z.infer<typeof zSettingsPatch>; res: Settings };
@@ -364,17 +426,67 @@ export interface IpcContract {
   'progression:set-title': { req: { titleId: string | null }; res: ProgressionProfileModel };
   'progression:session': { req: void; res: LiveSessionModel };
   'platform:status': { req: void; res: PlatformStatusModel };
-  'platform:login': { req: { identifier: string; password: string }; res: { username: string } };
+  'platform:login': { req: { identifier: string; password: string; totpCode?: string }; res: { username: string } };
   'platform:register': { req: { username: string; email: string; password: string }; res: { username: string } };
   'platform:logout': { req: void; res: void };
   'platform:me': { req: void; res: PlatformProfileModel | null };
-  'platform:update-profile': { req: { bio: string | null }; res: PlatformProfileModel };
+  'platform:update-profile': { req: PlatformProfileUpdate; res: PlatformProfileModel };
   'platform:minecraft': { req: void; res: PlatformMinecraftLinkModel[] };
   'platform:link-minecraft': { req: { accountId: string }; res: PlatformMinecraftLinkModel };
   'platform:unlink-minecraft': { req: { id: string }; res: void };
-  'platform:request-verification': { req: void; res: { alreadyVerified: boolean } };
-  'platform:request-password-reset': { req: { email: string }; res: { requested: boolean } };
-  'platform:reset-password': { req: { token: string; newPassword: string }; res: { reset: boolean } };
+  'platform:skins-mine': { req: void; res: PlatformSkinModel[] };
+  'platform:skins-community': { req: { search?: string; model?: 'classic' | 'slim'; sort?: 'recent' | 'popular'; offset?: number }; res: PlatformSkinPage };
+  'platform:skin-upload': { req: { skinId: string; visibility: 'private' | 'public' }; res: PlatformSkinModel };
+  'platform:skin-update': { req: { id: string; name?: string; visibility?: 'private' | 'public' }; res: PlatformSkinModel };
+  'platform:skin-delete': { req: { id: string }; res: void };
+  /** Makes the Klymon-linked account that matches the launcher account wear a library skin (the skin lives on the server). */
+  'platform:skin-use': { req: { id: string | null; accountId: string | null }; res: { activeSkinId: string | null; applied: SkinRecord | null } };
+  /** Picks a PNG and uploads it straight to the Klymon library (no local copy). Null when cancelled. */
+  'platform:skin-import-file': { req: { visibility: 'private' | 'public' }; res: PlatformSkinModel | null };
+  /** Takes a player's skin from Mojang and uploads it straight to the Klymon library. */
+  'platform:skin-import-player': { req: { username: string; visibility: 'private' | 'public' }; res: PlatformSkinModel };
+  /** Applies a library skin to a Microsoft launcher account (uploads it to Mojang). */
+  'platform:skin-apply-microsoft': { req: { id: string; accountId: string }; res: void };
+  /** One-time: uploads the skins of the local library to the Klymon account (private). */
+  'platform:skins-import-local': { req: void; res: { imported: number; failed: number } };
+  'platform:skin-download': { req: { id: string; accountId: string | null }; res: SkinRecord };
+  /** PNG as a data: URL, for previews (private skins need the session token). */
+  'platform:skin-texture': { req: { id: string }; res: string };
+  'platform:wallet': { req: void; res: PlatformWalletModel };
+  'platform:catalog': { req: void; res: PlatformCosmeticModel[] };
+  'platform:inventory': { req: void; res: PlatformInventoryModel };
+  'platform:purchase': { req: { id: string }; res: { owned: boolean; balanceAfter: number } };
+  'platform:claim': { req: { id: string }; res: { owned: boolean } };
+  'platform:equip': { req: { slot: string; id: string | null }; res: Record<string, string> };
+  'platform:aliases': { req: void; res: PlatformAliasModel[] };
+  'platform:alias-add': { req: { alias: string }; res: PlatformAliasModel };
+  'platform:alias-remove': { req: { id: string }; res: void };
+  'platform:addons': { req: { search?: string; offset?: number }; res: PlatformAddonPage };
+  'platform:addon-detail': { req: { id: string }; res: PlatformAddonDetailModel };
+  'platform:security': { req: void; res: PlatformSecurityModel };
+  'platform:2fa-setup': { req: void; res: PlatformTwoFactorSetup };
+  'platform:2fa-enable': { req: { code: string }; res: { recoveryCodes: string[] } };
+  'platform:2fa-disable': { req: { password: string; code: string }; res: void };
+  'platform:recovery-codes': { req: { password: string; code: string }; res: { recoveryCodes: string[] } };
+  'platform:email-change': { req: { newEmail: string; password: string; code?: string }; res: void };
+  'platform:email-change-cancel': { req: void; res: void };
+  'platform:email-verify-request': { req: void; res: { alreadyVerified: boolean } };
+  'platform:account-disable': { req: { password: string; code?: string }; res: void };
+  'platform:account-delete': { req: { password: string; code?: string; confirmUsername: string }; res: void };
+  'platform:sessions': { req: void; res: PlatformSessionModel[] };
+  'platform:session-revoke': { req: { id: string }; res: void };
+  'platform:devices': { req: void; res: PlatformDeviceModel[] };
+  'platform:device-revoke': { req: { id: string }; res: void };
+  'platform:change-password': { req: { currentPassword: string; newPassword: string }; res: void };
+  'platform:notifications': { req: void; res: PlatformNotificationList };
+  'platform:notification-read': { req: { id: string }; res: void };
+  'platform:notifications-read-all': { req: void; res: { updated: number } };
+  'platform:notification-delete': { req: { id: string }; res: void };
+  'platform:friends': { req: void; res: PlatformFriendsModel };
+  'platform:friend-request': { req: { username: string }; res: { id: string; status: 'pending' | 'accepted' } };
+  'platform:friend-accept': { req: { id: string }; res: { id: string; status: 'accepted' } };
+  'platform:friend-remove': { req: { id: string }; res: void };
+  'platform:achievements': { req: void; res: PlatformAchievementModel[] };
   'sync:status': { req: void; res: SyncDocStatusModel[] };
   'sync:profiles': { req: void; res: SyncProfileModel[] };
   'sync:select-profile': { req: { profileId: string | null }; res: Settings };

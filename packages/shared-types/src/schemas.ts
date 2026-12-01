@@ -46,6 +46,7 @@ export const zSettingsPatch = z
     fontScale: z.number().min(0.75).max(1.5),
     clientInstanceId: z.string().uuid().nullable(),
     platformApiUrl: z.string().url().max(256),
+    platformWebUrl: z.string().url().max(256),
     syncProfileId: z.string().uuid().nullable(),
   })
   .partial()

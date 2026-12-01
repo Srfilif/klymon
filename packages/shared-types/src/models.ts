@@ -49,6 +49,8 @@ export interface Settings {
   fontScale: number;
   clientInstanceId: string | null;
   platformApiUrl: string;
+  /** Web dashboard (security, 2FA, account deletion). */
+  platformWebUrl: string;
   syncProfileId: string | null;
 }
 
@@ -72,13 +74,169 @@ export interface PlatformProfileModel {
   email: string;
   emailVerified: boolean;
   bio: string | null;
+  banner: string | null;
+  displaySkinId: string | null;
+  profilePublic: boolean;
+  showInventory: boolean;
+  showStats: boolean;
   createdAt: string;
+}
+
+/** Profile fields the launcher can change (security settings live only in the web dashboard). */
+export interface PlatformProfileUpdate {
+  bio?: string | null;
+  banner?: string | null;
+  displaySkinId?: string | null;
+  profilePublic?: boolean;
+  showInventory?: boolean;
+  showStats?: boolean;
+}
+
+export interface PlatformAliasModel {
+  id: string;
+  alias: string;
+  createdAt: string;
+}
+
+export interface PlatformSecurityModel {
+  email: string;
+  emailVerified: boolean;
+  pendingEmail: string | null;
+  twoFactor: { enabled: boolean; setupPending: boolean; recoveryCodesLeft: number };
+}
+
+export interface PlatformTwoFactorSetup {
+  secret: string;
+  otpauthUrl: string;
+}
+
+export interface PlatformAddonModel {
+  id: string;
+  name: string;
+  summary: string;
+  author: string;
+  latestVersion: string | null;
+  updatedAt: string;
+}
+
+export interface PlatformAddonPage {
+  total: number;
+  addons: PlatformAddonModel[];
+}
+
+export interface PlatformAddonDetailModel extends PlatformAddonModel {
+  description: string | null;
+  versions: Array<{
+    id: string;
+    version: string;
+    mcVersions: string[];
+    loaders: string[];
+    changelog: string | null;
+    signerFingerprint: string | null;
+    capabilities: string[];
+    createdAt: string;
+  }>;
+}
+
+export interface PlatformSessionModel {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  clientSession: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface PlatformDeviceModel {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  lastSeenAt: string;
+  revoked: boolean;
+  activeSessions: number;
+}
+
+export interface PlatformNotificationModel {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PlatformNotificationList {
+  unread: number;
+  items: PlatformNotificationModel[];
+}
+
+export interface PlatformFriendsModel {
+  friends: Array<{ id: string; username: string; since: string }>;
+  incoming: Array<{ id: string; username: string; createdAt: string }>;
+  outgoing: Array<{ id: string; username: string; createdAt: string }>;
+}
+
+export interface PlatformAchievementModel {
+  id: string;
+  name: string;
+  description: string;
+  unlockedAt: string | null;
+}
+
+export interface PlatformWalletEntryModel {
+  id: string;
+  amount: number;
+  type: string;
+  reason: string | null;
+  /** Machine key (e.g. `cosmetic:<id>`, `welcome`) used to localise the label. */
+  reference: string | null;
+  balanceAfter: number;
+  createdAt: string;
+}
+
+export interface PlatformWalletModel {
+  balance: number;
+  entries: PlatformWalletEntryModel[];
+}
+
+/** Cosmetic of the Klymon account catalog (bought with the account wallet). */
+export interface PlatformCosmeticModel {
+  id: string;
+  name: string;
+  slot: string;
+  rarity: string;
+  price: number;
+  description: string | null;
+}
+
+export interface PlatformInventoryModel {
+  owned: Array<PlatformCosmeticModel & { source: string; acquiredAt: string }>;
+  equipped: Record<string, string>;
+}
+
+/** A skin in the Klymon platform library (own or from the community). */
+export interface PlatformSkinModel {
+  id: string;
+  name: string;
+  model: 'classic' | 'slim';
+  visibility: 'private' | 'public';
+  owner: { id: string; username: string };
+  uses: number;
+  mine: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface PlatformSkinPage {
+  items: PlatformSkinModel[];
+  total: number;
 }
 
 export interface PlatformMinecraftLinkModel {
   id: string;
   uuid: string;
   username: string;
+  kind: 'microsoft' | 'offline' | 'manual';
   verified: boolean;
   createdAt: string;
 }

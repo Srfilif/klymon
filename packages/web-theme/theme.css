@@ -1,0 +1,337 @@
+/*
+ * Klymon web theme: shared by landing, dashboard and admin.
+ * Brand: violet to cyan gradient, ink backgrounds, amber accent (see branding/README.md).
+ * Fonts (Space Grotesk + Inter) are loaded by each app's index.html.
+ */
+:root {
+  color-scheme: dark;
+
+  --bg: #100e24;
+  --bg-raised: #17143a;
+  --panel: #1b1740;
+  --border: #2e2a5c;
+  --border-strong: #4a4490;
+  --text: #f4f2ff;
+  --muted: #a09eba;
+  --accent: #9d87ff;
+  --accent-ink: #100e24;
+  --brand: #7c5cff;
+  --cyan: #2fc4ff;
+  --gold: #ffb84d;
+  --ok: #5bd68a;
+  --danger: #ff6b7a;
+  --shadow: #07061a;
+
+  --font-body: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+
+  --radius: 12px;
+  --gradient: linear-gradient(135deg, #7c5cff 0%, #2fc4ff 100%);
+  --glow: 0 10px 36px rgba(124, 92, 255, 0.35);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(60rem 36rem at 8% -10%, rgba(124, 92, 255, 0.22), transparent 60%),
+    radial-gradient(48rem 30rem at 100% 110%, rgba(47, 196, 255, 0.14), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -4rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 700;
+  z-index: 10;
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.65rem 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  font-size: 0.925rem;
+  text-decoration: none;
+  cursor: pointer;
+  width: fit-content;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.button:hover {
+  border-color: var(--text);
+}
+
+.button.primary {
+  background: var(--gradient);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: var(--glow);
+}
+
+.button.primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 44px rgba(124, 92, 255, 0.5);
+}
+
+.button.primary:active {
+  transform: translateY(0);
+  box-shadow: 0 4px 18px rgba(124, 92, 255, 0.4);
+}
+
+.button.small {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+  transform: none;
+}
+
+/* ── Surfaces ────────────────────────────────────────────── */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4) var(--space-6);
+}
+
+.card h3 {
+  font-size: 1rem;
+}
+
+a.card {
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.card:hover {
+  border-color: var(--accent);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+/* ── Forms ───────────────────────────────────────────────── */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 26rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+input,
+textarea,
+select {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-weight: 400;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(157, 135, 255, 0.22);
+}
+
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: var(--border-strong);
+}
+
+/* ── Lists ───────────────────────────────────────────────── */
+.rows {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.rows > li {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem var(--space-4);
+  background: var(--panel);
+  font-size: 0.9rem;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* ── Brand lockup + auth screens ────────────────────────── */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+}
+
+.brand-lockup svg {
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 14px rgba(124, 92, 255, 0.4));
+}
+
+.brand-lockup-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+
+.brand-lockup-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+}
+
+.brand-lockup-tag {
+  margin-top: 0.25rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 26rem;
+  padding: var(--space-8);
+  background: rgba(27, 23, 64, 0.85);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgba(4, 2, 18, 0.6);
+  backdrop-filter: blur(12px);
+}
+
+.auth-box h1 {
+  font-size: 1.6rem;
+  margin: var(--space-6) 0;
+}
+
+.auth-footer {
+  margin: var(--space-6) 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .button {
+    transition: none;
+  }
+}

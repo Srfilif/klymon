@@ -1,6 +1,32 @@
-export { KlymonClient, type KlymonClientOptions, type TokenStorage } from './client';
+export { ACCOUNT_FEATURES, type AccountFeature, type PlatformStatus } from './features';
+export type { MinecraftAccountKind, SkinPose } from './types';
+export { SKIN_POSES } from './types';
+export { walletEntryLabel, type WalletLang } from './wallet-labels';
+export { KlymonClient,type KlymonClientOptions, type TokenStorage } from './client';
 export {
   ApiError,
+  BANNER_PRESETS,
+  MAX_ALIASES,
+  isTwoFactorRequired,
+  type BannerPreset,
+  type ProfileUpdate,
+  type SecurityOverview,
+  type TwoFactorSetup,
+  type TwoFactorStatus,
+  type UserAlias,
+  type ProgressionCosmetic,
+  type ProgressionQuest,
+  type ProgressionSnapshot,
+  type ProgressionText,
+  type QuestClaimRequest,
+  type StoredProgression,
+  type CommunityQuery,
+  type Skin,
+  type SkinModel,
+  type SkinPage,
+  type SkinUpdate,
+  type SkinUpload,
+  type SkinVisibility,
   type AddonDependency,
   type AddonDetail,
   type AddonListItem,
@@ -28,5 +54,9 @@ export {
   type SyncVersion,
   type SyncVersionDetail,
   type WalletBalance,
+  type Achievement,
+  type FriendsOverview,
+  type NotificationItem,
+  type NotificationList,
   type WalletEntry,
 } from './types';
