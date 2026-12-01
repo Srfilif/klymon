@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { MailerService } from '../mailer/mailer.service';
+import { MfaService } from './mfa.service';
 import { MinecraftService } from './minecraft.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from './users.service';
@@ -76,6 +77,7 @@ async function buildService(
       },
       { provide: MailerService, useValue: mailer },
       { provide: MinecraftService, useValue: minecraft },
+      { provide: MfaService, useValue: { isEnabled: jest.fn(async () => false), verifyCode: jest.fn() } },
     ],
   }).compile();
   return module.get(AuthService);

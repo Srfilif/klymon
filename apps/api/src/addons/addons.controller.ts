@@ -26,7 +26,7 @@ interface AuthedRequest {
 }
 
 @ApiTags('addons')
-@Controller({ path: 'addons' })
+@Controller({ path: 'addons', version: '1' })
 export class AddonsController {
   constructor(private readonly addons: AddonsService) {}
 

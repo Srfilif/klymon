@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "skinPose" VARCHAR(8) NOT NULL DEFAULT 'idle';

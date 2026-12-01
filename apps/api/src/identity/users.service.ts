@@ -1,10 +1,26 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { compare, hash } from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 
 const BCRYPT_COST = 12;
 
-const publicSelect = { id: true, username: true, email: true, emailVerifiedAt: true, bio: true, createdAt: true } as const;
+const publicSelect = {
+  id: true,
+  username: true,
+  email: true,
+  emailVerifiedAt: true,
+  bio: true,
+  banner: true,
+  skinPose: true,
+  displaySkinId: true,
+  activeSkinId: true,
+  profilePublic: true,
+  showInventory: true,
+  showStats: true,
+  totpEnabledAt: true,
+  createdAt: true,
+} as const;
 
 export interface PublicUser {
   id: string;
@@ -12,6 +28,14 @@ export interface PublicUser {
   email: string;
   emailVerified: boolean;
   bio: string | null;
+  banner: string | null;
+  skinPose: string;
+  displaySkinId: string | null;
+  activeSkinId: string | null;
+  profilePublic: boolean;
+  showInventory: boolean;
+  showStats: boolean;
+  twoFactorEnabled: boolean;
   createdAt: Date;
 }
 
@@ -21,6 +45,14 @@ interface PublicRow {
   email: string;
   emailVerifiedAt: Date | null;
   bio: string | null;
+  banner?: string | null;
+  skinPose?: string;
+  displaySkinId?: string | null;
+  activeSkinId?: string | null;
+  profilePublic?: boolean;
+  showInventory?: boolean;
+  showStats?: boolean;
+  totpEnabledAt?: Date | null;
   createdAt: Date;
 }
 
@@ -31,17 +63,19 @@ function toPublic(row: PublicRow): PublicUser {
     email: row.email,
     emailVerified: row.emailVerifiedAt !== null,
     bio: row.bio,
+    banner: row.banner ?? null,
+    skinPose: row.skinPose ?? 'idle',
+    displaySkinId: row.displaySkinId ?? null,
+    activeSkinId: row.activeSkinId ?? null,
+    profilePublic: row.profilePublic ?? true,
+    showInventory: row.showInventory ?? false,
+    showStats: row.showStats ?? false,
+    twoFactorEnabled: Boolean(row.totpEnabledAt),
     createdAt: row.createdAt,
   };
 }
 
-export interface PublicProfile {
-  id: string;
-  username: string;
-  bio: string | null;
-  createdAt: Date;
-  minecraftAccounts: Array<{ username: string; verified: boolean }>;
-}
+import { applyWelcomeGrants } from '../inventory/welcome-grants';
 
 @Injectable()
 export class UsersService {
@@ -56,18 +90,20 @@ export class UsersService {
       },
       select: publicSelect,
     });
+    // Best effort: a failed welcome gift must never block sign-up.
+    await applyWelcomeGrants(this.prisma, row.id).catch(() => undefined);
     return toPublic(row);
   }
 
-  findByIdentifier(identifier: string): Promise<{ id: string; passwordHash: string } | null> {
+  findByIdentifier(identifier: string): Promise<{ id: string; passwordHash: string; disabledAt: Date | null } | null> {
     const trimmed = identifier.trim();
     if (trimmed.includes('@')) {
       return this.prisma.user.findUnique({
         where: { email: trimmed.toLowerCase() },
-        select: { id: true, passwordHash: true },
+        select: { id: true, passwordHash: true, disabledAt: true },
       });
     }
-    return this.prisma.user.findUnique({ where: { username: trimmed }, select: { id: true, passwordHash: true } });
+    return this.prisma.user.findUnique({ where: { username: trimmed }, select: { id: true, passwordHash: true, disabledAt: true } });
   }
 
   async findPublicById(id: string): Promise<PublicUser | null> {
@@ -87,36 +123,16 @@ export class UsersService {
     return compare(password, passwordHash);
   }
 
-  async updateProfile(userId: string, input: { bio: string | null }): Promise<PublicUser> {
-    const row = await this.prisma.user.update({ where: { id: userId }, data: { bio: input.bio }, select: publicSelect });
-    return toPublic(row);
+  /** Applies a partial update and returns the refreshed public view (single query). */
+  async updateFields(userId: string, data: Prisma.UserUpdateInput): Promise<PublicUser> {
+    return toPublic(await this.prisma.user.update({ where: { id: userId }, data, select: publicSelect }));
   }
 
-  /**
-   * Public profile by username or by user id (UUID). The launcher share link
-   * carries the username, but accepting the id keeps old links working and
-   * lets users share either value.
-   */
-  async getPublicProfile(identifier: string): Promise<PublicProfile | null> {
-    const trimmed = identifier.trim();
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
-    const row = await this.prisma.user.findUnique({
-      where: isUuid ? { id: trimmed } : { username: trimmed },
-      select: {
-        id: true,
-        username: true,
-        bio: true,
-        createdAt: true,
-        minecraft: { select: { username: true, verifiedAt: true }, orderBy: { createdAt: 'asc' } },
-      },
-    });
-    if (!row) return null;
-    return {
-      id: row.id,
-      username: row.username,
-      bio: row.bio,
-      createdAt: row.createdAt,
-      minecraftAccounts: row.minecraft.map((entry) => ({ username: entry.username, verified: entry.verifiedAt !== null })),
-    };
+  /** Re-authentication gate for sensitive actions (email change, 2FA, account removal). */
+  async assertPassword(userId: string, password: string): Promise<void> {
+    const record = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!record || !(await compare(password, record.passwordHash))) {
+      throw new UnauthorizedException('Password is incorrect.');
+    }
   }
 }

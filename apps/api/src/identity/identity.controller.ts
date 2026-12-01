@@ -51,7 +51,7 @@ function requestContext(req: HttpRequest): { userAgent?: string; ip?: string } {
 }
 
 @ApiTags('auth')
-@Controller({ path: 'auth' })
+@Controller({ path: 'auth', version: '1' })
 export class IdentityController {
   constructor(
     private readonly auth: AuthService,

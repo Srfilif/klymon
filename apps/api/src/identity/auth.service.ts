@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { MailerService } from '../mailer/mailer.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MfaService } from './mfa.service';
 import { MinecraftService } from './minecraft.service';
 import { UsersService, type PublicUser } from './users.service';
 import type { LoginInput } from './dto/login.dto';
@@ -55,6 +56,7 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly mailer: MailerService,
     private readonly minecraft: MinecraftService,
+    private readonly mfa: MfaService,
   ) {}
 
   private accessTtlSeconds(): number {
@@ -140,6 +142,19 @@ export class AuthService {
     // Same message either way: never reveal whether the identifier exists.
     if (!record || !(await this.users.verifyPassword(record.passwordHash, input.password))) {
       throw new UnauthorizedException('Invalid credentials.');
+    }
+    if (await this.mfa.isEnabled(record.id)) {
+      if (!input.totpCode) {
+        // Machine-readable marker so clients can ask for the code and retry.
+        throw new UnauthorizedException({ message: 'Two-factor code required.', details: { reason: 'two_factor_required' } });
+      }
+      if (!(await this.mfa.verifyCode(record.id, input.totpCode))) {
+        throw new UnauthorizedException('Invalid two-factor code.');
+      }
+    }
+    if (record.disabledAt) {
+      // Signing in with valid credentials reactivates a deactivated account.
+      await this.prisma.user.update({ where: { id: record.id }, data: { disabledAt: null } });
     }
     return this.issueSession(record.id, ctx);
   }
@@ -274,10 +289,21 @@ export class AuthService {
     if (!row || row.consumedAt || row.expiresAt <= new Date()) {
       throw new BadRequestException('Invalid or expired verification token.');
     }
-    await this.prisma.$transaction([
-      this.prisma.emailVerificationToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } }),
-      this.prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } }),
-    ]);
+    try {
+      await this.prisma.$transaction([
+        this.prisma.emailVerificationToken.update({ where: { id: row.id }, data: { consumedAt: new Date() } }),
+        // An email-change token also swaps the address; a plain one only marks the current address verified.
+        this.prisma.user.update({
+          where: { id: row.userId },
+          data: { emailVerifiedAt: new Date(), ...(row.newEmail ? { email: row.newEmail } : {}) },
+        }),
+      ]);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Email is already taken.');
+      }
+      throw error;
+    }
     return { verified: true };
   }
 
@@ -358,12 +384,14 @@ export class AuthService {
     const rows = await this.prisma.minecraftAccount.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, uuid: true, username: true, verifiedAt: true, createdAt: true },
+      select: { id: true, uuid: true, username: true, kind: true, skinId: true, verifiedAt: true, createdAt: true },
     });
     return rows.map((row) => ({
       id: row.id,
       uuid: row.uuid,
       username: row.username,
+      kind: row.kind,
+      skinId: row.skinId,
       verified: row.verifiedAt !== null,
       createdAt: row.createdAt,
     }));
@@ -371,7 +399,7 @@ export class AuthService {
 
   async linkMinecraftAccount(
     userId: string,
-    input: { uuid: string; username: string; minecraftAccessToken?: string },
+    input: { uuid: string; username: string; minecraftAccessToken?: string; kind?: 'microsoft' | 'offline' | 'manual' },
   ): Promise<PublicMinecraftAccount> {
     const verified = Boolean(input.minecraftAccessToken);
     if (verified) {
@@ -383,11 +411,13 @@ export class AuthService {
           userId,
           uuid: input.uuid.toLowerCase(),
           username: input.username,
+          // A verified token proves a Microsoft account whatever the client said.
+          kind: verified ? 'microsoft' : (input.kind ?? 'manual'),
           verifiedAt: verified ? new Date() : null,
         },
-        select: { id: true, uuid: true, username: true, verifiedAt: true, createdAt: true },
+        select: { id: true, uuid: true, username: true, kind: true, skinId: true, verifiedAt: true, createdAt: true },
       });
-      return { id: row.id, uuid: row.uuid, username: row.username, verified: row.verifiedAt !== null, createdAt: row.createdAt };
+      return { id: row.id, uuid: row.uuid, username: row.username, kind: row.kind, skinId: row.skinId, verified: row.verifiedAt !== null, createdAt: row.createdAt };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('This Minecraft account is already linked.');
@@ -417,6 +447,8 @@ export interface PublicMinecraftAccount {
   id: string;
   uuid: string;
   username: string;
+  kind: string;
+  skinId: string | null;
   verified: boolean;
   createdAt: Date;
 }

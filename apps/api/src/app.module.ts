@@ -10,6 +10,10 @@ import { IdentityModule } from './identity/identity.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { MailerModule } from './mailer/mailer.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PlayModule } from './play/play.module';
+import { ProgressionModule } from './progression/progression.module';
+import { SkinsModule } from './skins/skins.module';
+import { SocialModule } from './social/social.module';
 import { SyncModule } from './sync/sync.module';
 import { UsersModule } from './users/users.module';
 import { WalletModule } from './wallet/wallet.module';
@@ -27,11 +31,15 @@ import { WalletModule } from './wallet/wallet.module';
     MailerModule.forRoot(),
     IdentityModule,
     UsersModule,
+    SkinsModule,
+    ProgressionModule,
+    PlayModule,
     WalletModule,
     InventoryModule,
     AddonsModule,
     AdminModule,
     SyncModule,
+    SocialModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

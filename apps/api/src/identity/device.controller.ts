@@ -38,7 +38,7 @@ function requestContext(req: HttpRequest): { userAgent?: string; ip?: string } {
 }
 
 @ApiTags('auth')
-@Controller({ path: 'auth/device' })
+@Controller({ path: 'auth/device', version: '1' })
 export class DeviceController {
   constructor(private readonly device: DeviceService) {}
 

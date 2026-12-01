@@ -17,12 +17,35 @@ model User {
   passwordHash       String                   @db.VarChar(255)
   emailVerifiedAt    DateTime?
   bio                String?                  @db.VarChar(280)
+  // Profile presentation + privacy (account center).
+  banner             String?                  @db.VarChar(32)
+  // Pose of the Klymon skin on the profile: static (front), idle, walk, run or fly.
+  skinPose           String                   @default("idle") @db.VarChar(8)
+  displaySkinId      String?                  @db.Uuid
+  displaySkin        MinecraftAccount?        @relation("DisplaySkin", fields: [displaySkinId], references: [id], onDelete: SetNull)
+  // Skin from the Klymon library that represents this account (own or a public community skin).
+  activeSkinId       String?                  @db.Uuid
+  activeSkin         Skin?                    @relation("ActiveSkin", fields: [activeSkinId], references: [id], onDelete: SetNull)
+  skins              Skin[]                   @relation("SkinOwner")
+  progression        ProgressionSnapshot?
+  questClaims        QuestClaim[]
+  profilePublic      Boolean                  @default(true)
+  showInventory      Boolean                  @default(false)
+  showStats          Boolean                  @default(false)
+  // Two-factor (TOTP). The secret is AES-256-GCM encrypted at rest; enabled only after the first valid code.
+  totpSecretEnc      String?                  @db.Text
+  totpEnabledAt      DateTime?
+  // Set when the owner deactivates the account; the next successful login reactivates it.
+  disabledAt         DateTime?
   role               String                   @default("user") @db.VarChar(16)
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   sessions           Session[]
+  playSessions       PlaySession[]
   devices            Device[]
-  minecraft          MinecraftAccount[]
+  minecraft          MinecraftAccount[]       @relation("MinecraftOwner")
+  aliases            UserAlias[]
+  recoveryCodes      RecoveryCode[]
   emailTokens        EmailVerificationToken[]
   resetTokens        PasswordResetToken[]
   wallet             Wallet?
@@ -33,6 +56,10 @@ model User {
   handoffCodes       HandoffCode[]
   deviceCodes        DeviceCode[]
   addonPublisherKeys AddonPublisherKey[]
+  notifications      Notification[]
+  achievements       AchievementUnlock[]
+  friendsSent        Friendship[]             @relation("FriendRequester")
+  friendsReceived    Friendship[]             @relation("FriendAddressee")
 
   @@map("users")
 }
@@ -77,6 +104,8 @@ model Device {
 
 model EmailVerificationToken {
   id         String    @id @default(uuid()) @db.Uuid
+  // Set for an email-change confirmation: verifying swaps the account email to this address.
+  newEmail   String?   @db.VarChar(320)
   userId     String    @db.Uuid
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash  String    @unique
@@ -104,9 +133,15 @@ model PasswordResetToken {
 model MinecraftAccount {
   id             String    @id @default(uuid()) @db.Uuid
   userId         String    @db.Uuid
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation("MinecraftOwner", fields: [userId], references: [id], onDelete: Cascade)
+  displayedBy    User[]    @relation("DisplaySkin")
   uuid           String    @unique @db.VarChar(36)
   username       String    @db.VarChar(16)
+  // How the player signs in: 'microsoft' (premium), 'offline' (launcher profile) or 'manual' (typed on the web, unverified).
+  kind           String    @default("manual") @db.VarChar(12)
+  // Klymon library skin this game account wears (the Klymon Client downloads it for offline accounts).
+  skinId         String?   @db.Uuid
+  skin           Skin?     @relation("AccountSkin", fields: [skinId], references: [id], onDelete: SetNull)
   verifiedAt     DateTime?
   propertiesJson String?   @db.Text
   lastSyncedAt   DateTime?
@@ -114,6 +149,83 @@ model MinecraftAccount {
 
   @@index([userId])
   @@map("minecraft_accounts")
+}
+
+model Skin {
+  id         String   @id @default(uuid()) @db.Uuid
+  ownerId    String   @db.Uuid
+  owner      User     @relation("SkinOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String   @db.VarChar(40)
+  // 'classic' (4 px arms) or 'slim' (3 px arms).
+  model      String   @default("classic") @db.VarChar(8)
+  // 'private': only the owner can see and use it. 'public': listed in the community explorer.
+  visibility String   @default("private") @db.VarChar(8)
+  // PNG bytes, validated on upload (64x64 or 64x32, small).
+  texture    Bytes
+  sha256     String   @db.VarChar(64)
+  width      Int
+  height     Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  // Accounts currently wearing this skin (the usage count shown in the explorer).
+  activeFor  User[]   @relation("ActiveSkin")
+  wornBy     MinecraftAccount[] @relation("AccountSkin")
+
+  @@index([ownerId])
+  @@index([visibility, createdAt])
+  @@map("skins")
+}
+
+/// Last progression state the launcher reported (stats, quests, shop). Client-reported and unverified: display only.
+model ProgressionSnapshot {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json
+  // Title the web asked for ('-' = remove); the launcher applies it and the next report clears it.
+  titleRequest String? @db.VarChar(32)
+  updatedAt DateTime @updatedAt
+
+  @@map("progression_snapshots")
+}
+
+/// A quest claim requested from the web dashboard. The launcher owns the points ledger, so it applies the claim and acknowledges it.
+model QuestClaim {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questId   String    @db.VarChar(64)
+  // pending -> done | failed
+  status    String    @default("pending") @db.VarChar(8)
+  createdAt DateTime  @default(now())
+  handledAt DateTime?
+
+  @@index([userId, status])
+  @@map("quest_claims")
+}
+
+model UserAlias {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alias     String   @db.VarChar(20)
+  // Lower-cased alias: unique across all aliases (and checked against usernames by the service).
+  aliasKey  String   @unique @db.VarChar(20)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("user_aliases")
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @db.VarChar(64)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("recovery_codes")
 }
 
 model Wallet {
@@ -150,6 +262,12 @@ model Cosmetic {
   rarity      String         @db.VarChar(16)
   price       Int            @default(0)
   description String?        @db.VarChar(280)
+  // Inactive items are hidden from the store and cannot be bought or claimed (owners keep them).
+  active      Boolean        @default(true)
+  // Achievement that grants this item; such items are never claimable from the store.
+  questUnlock String?        @db.VarChar(64)
+  // Level needed to buy it (enforced by the server from the wallet lifetime).
+  minLevel    Int            @default(1)
   createdAt   DateTime       @default(now())
   owners      UserCosmetic[]
 
@@ -311,4 +429,76 @@ model DeviceCode {
 
   @@index([userId])
   @@map("device_codes")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @db.VarChar(32)
+  title     String    @db.VarChar(120)
+  body      String?   @db.VarChar(280)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model Friendship {
+  id          String   @id @default(uuid()) @db.Uuid
+  requesterId String   @db.Uuid
+  requester   User     @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String   @db.Uuid
+  addressee   User     @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  // pending | accepted
+  status      String   @default("pending") @db.VarChar(8)
+  createdAt   DateTime @default(now())
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@map("friendships")
+}
+
+model AchievementUnlock {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String   @db.VarChar(48)
+  unlockedAt    DateTime @default(now())
+
+  @@unique([userId, achievementId])
+  @@map("achievement_unlocks")
+}
+
+/// Applied to every new account at registration: points plus starter cosmetics. Several can be active at once.
+model WelcomeGrant {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(80)
+  points      Int      @default(0)
+  cosmeticIds String[]
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@map("welcome_grants")
+}
+
+/// One Minecraft session as reported by the launcher: which game account played, for how long and where.
+/// Display/history only (the launcher is the only place gameplay is observed). Idempotent by (userId, clientId).
+model PlaySession {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId    String   @db.VarChar(40)
+  accountUuid String   @db.VarChar(36)
+  accountName String   @db.VarChar(16)
+  accountKind String   @db.VarChar(12)
+  instance    String   @db.VarChar(80)
+  startedAt   DateTime
+  seconds     Int
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, clientId])
+  @@index([userId, startedAt])
+  @@map("play_sessions")
 }

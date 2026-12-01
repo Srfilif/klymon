@@ -32,7 +32,7 @@ function deviceLabel(req: AuthedRequest): string | undefined {
 }
 
 @ApiTags('sync')
-@Controller({ path: 'sync/profiles' })
+@Controller({ path: 'sync/profiles', version: '1' })
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class SyncController {

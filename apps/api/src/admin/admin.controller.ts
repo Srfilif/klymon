@@ -21,7 +21,8 @@ import {
   type BrowseAddonsInput,
   type SetVisibilityInput,
 } from '../addons/dto/addons.dto';
-import { CosmeticsService } from '../inventory/cosmetics.service';
+import { CosmeticsService, WelcomeGrantsService } from '../inventory/cosmetics.service';
+import { updateWelcomeGrantSchema, WelcomeGrantDto, welcomeGrantSchema, type WelcomeGrantInput } from '../inventory/welcome-grants';
 import { AddonsService } from '../addons/addons.service';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
@@ -35,13 +36,14 @@ import {
 } from './dto/admin.dto';
 
 @ApiTags('admin')
-@Controller({ path: 'admin' })
+@Controller({ path: 'admin', version: '1' })
 @UseGuards(AdminGuard)
 @ApiBearerAuth()
 export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly cosmetics: CosmeticsService,
+    private readonly welcome: WelcomeGrantsService,
     private readonly addons: AddonsService,
   ) {}
 
@@ -101,6 +103,36 @@ export class AdminController {
   @ApiBody({ type: GrantCosmeticDto })
   grant(@Body(new ZodValidationPipe<GrantCosmeticInput>(grantCosmeticSchema)) body: GrantCosmeticInput) {
     return this.cosmetics.grant(body.userId, body.cosmeticId);
+  }
+
+  @Get('welcome-grants')
+  @Version('1')
+  listWelcomeGrants() {
+    return this.welcome.list();
+  }
+
+  @Post('welcome-grants')
+  @Version('1')
+  @ApiBody({ type: WelcomeGrantDto })
+  createWelcomeGrant(@Body(new ZodValidationPipe<WelcomeGrantInput>(welcomeGrantSchema)) body: WelcomeGrantInput) {
+    return this.welcome.create(body);
+  }
+
+  @Patch('welcome-grants/:id')
+  @Version('1')
+  @ApiBody({ type: WelcomeGrantDto })
+  updateWelcomeGrant(
+    @Body(new ZodValidationPipe<Partial<WelcomeGrantInput>>(updateWelcomeGrantSchema)) body: Partial<WelcomeGrantInput>,
+    @Param('id') id: string,
+  ) {
+    return this.welcome.update(id, body);
+  }
+
+  @Delete('welcome-grants/:id')
+  @Version('1')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteWelcomeGrant(@Param('id') id: string): Promise<void> {
+    await this.welcome.remove(id);
   }
 
   @Get('addons')

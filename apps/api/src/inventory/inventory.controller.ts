@@ -44,6 +44,15 @@ export class InventoryController {
     return this.inventory.purchase(req.user.id, body.cosmeticId);
   }
 
+  @Post('inventory/claim')
+  @Version('1')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiBody({ type: PurchaseDto })
+  claim(@Body(new ZodValidationPipe<PurchaseInput>(purchaseSchema)) body: PurchaseInput, @Req() req: AuthedRequest) {
+    return this.inventory.claim(req.user.id, body.cosmeticId);
+  }
+
   @Post('inventory/equip')
   @Version('1')
   @UseGuards(JwtAuthGuard)

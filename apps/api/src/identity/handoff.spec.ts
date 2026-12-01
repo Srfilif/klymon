@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash } from 'node:crypto';
 import { AuthService, HANDOFF_REFRESH_TTL_MS } from './auth.service';
 import { MailerService } from '../mailer/mailer.service';
+import { MfaService } from './mfa.service';
 import { MinecraftService } from './minecraft.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from './users.service';
@@ -31,6 +32,7 @@ function testModule(prisma: ReturnType<typeof prismaMock>) {
       },
       { provide: MailerService, useValue: { send: jest.fn() } },
       { provide: MinecraftService, useValue: { verifyOwnership: jest.fn() } },
+      { provide: MfaService, useValue: { isEnabled: jest.fn(async () => false), verifyCode: jest.fn() } },
     ],
   }).compile();
 }

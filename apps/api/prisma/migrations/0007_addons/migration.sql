@@ -1,4 +1,4 @@
-﻿-- CreateTable
+-- CreateTable
 CREATE TABLE "addons" (
     "id" VARCHAR(64) NOT NULL,
     "name" VARCHAR(80) NOT NULL,

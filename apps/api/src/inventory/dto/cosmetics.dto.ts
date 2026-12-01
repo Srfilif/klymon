@@ -46,6 +46,7 @@ export const updateCosmeticSchema = z
     name: z.string().min(1).max(80).optional(),
     rarity: cosmeticRaritySchema.optional(),
     price: z.number().int().min(0).optional(),
+    active: z.boolean().optional(),
     description: z.string().max(280).nullable().optional(),
   })
   .strict()
@@ -63,6 +64,9 @@ export class UpdateCosmeticDto {
 
   @ApiProperty({ required: false })
   price?: number;
+
+  @ApiProperty({ required: false, description: 'Active = shown in the store and claimable/buyable.' })
+  active?: boolean;
 
   @ApiProperty({ required: false, nullable: true })
   description?: string | null;

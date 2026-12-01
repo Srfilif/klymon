@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { InventoryService } from './inventory.service';
 
-const CAPE = { id: 'cape-ember', name: 'Ember', slot: 'cape', rarity: 'rare', price: 800, description: null, createdAt: new Date() };
+const CAPE = { id: 'cape-ember', name: 'Ember', slot: 'cape', rarity: 'rare', price: 800, active: true, questUnlock: null, minLevel: 1, description: null, createdAt: new Date() };
 
 describe('InventoryService', () => {
   function prismaMock() {
@@ -16,6 +16,7 @@ describe('InventoryService', () => {
         findMany: jest.fn(),
         create: jest.fn(async () => ({ id: 'uc1' })),
         findUnique: jest.fn(),
+        createMany: jest.fn(async () => ({ count: 1 })),
       },
       loadout: {
         findUnique: jest.fn(),
@@ -130,5 +131,21 @@ describe('InventoryService', () => {
     await expect(inventory.equip('u1', 'cape', 'cape-ember')).rejects.toMatchObject({ status: 404 });
     prisma.userCosmetic.findUnique.mockResolvedValue({ cosmetic: { slot: 'hat' } });
     await expect(inventory.equip('u1', 'cape', 'hat-x')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('refuses a purchase below the cosmetic level, computed from the wallet lifetime', async () => {
+    const prisma = prismaMock();
+    const inventory = await serviceWith(prisma);
+    prisma.cosmetic.findUnique.mockResolvedValue({ ...CAPE, minLevel: 8 });
+    const tx = {
+      wallet: { upsert: jest.fn(async () => ({ id: 'w1', balance: 5000 })), update: jest.fn() },
+      walletTransaction: { create: jest.fn(), aggregate: jest.fn(async () => ({ _sum: { amount: 1000 } })) },
+      userCosmetic: { create: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation(async (fn: (t: unknown) => Promise<unknown>) => fn(tx));
+    await expect(inventory.purchase('u1', 'cape-ember')).rejects.toMatchObject({ status: 400 }); // 1000 pts = level 5
+    expect(tx.userCosmetic.create).not.toHaveBeenCalled();
+    tx.walletTransaction.aggregate.mockResolvedValue({ _sum: { amount: 4500 } }); // level 10
+    await expect(inventory.purchase('u1', 'cape-ember')).resolves.toMatchObject({ owned: true });
   });
 });

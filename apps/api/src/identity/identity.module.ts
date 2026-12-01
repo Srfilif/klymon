@@ -1,12 +1,16 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { AccountService } from './account.service';
 import { AuthService } from './auth.service';
 import { DeviceController } from './device.controller';
 import { DeviceService } from './device.service';
 import { IdentityController } from './identity.controller';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { MfaService } from './mfa.service';
+import { SecretCipher } from './mfa/secret-cipher';
 import { MinecraftService } from './minecraft.service';
+import { SecurityController } from './security.controller';
 import { UsersService } from './users.service';
 
 @Module({
@@ -19,8 +23,8 @@ import { UsersService } from './users.service';
       }),
     }),
   ],
-  controllers: [IdentityController, DeviceController],
-  providers: [AuthService, DeviceService, UsersService, JwtAuthGuard, MinecraftService],
+  controllers: [IdentityController, DeviceController, SecurityController],
+  providers: [AuthService, AccountService, MfaService, SecretCipher, DeviceService, UsersService, JwtAuthGuard, MinecraftService],
   exports: [UsersService, JwtAuthGuard, JwtModule],
 })
 export class IdentityModule {}

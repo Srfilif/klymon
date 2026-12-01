@@ -39,6 +39,22 @@ describe('app wiring (no database)', () => {
         bio: args.data.bio,
         createdAt: new Date().toISOString(),
       })),
+      findFirst: jest.fn(async () => ({
+        id: 'u1',
+        username: 'steve',
+        bio: null,
+        banner: null,
+        createdAt: new Date().toISOString(),
+        showInventory: false,
+        showStats: false,
+        minecraft: [],
+        displaySkin: null,
+        activeSkin: null,
+        loadout: null,
+        progression: null,
+        cosmetics: [],
+        _count: { cosmetics: 0, addons: 0, minecraft: 0 },
+      })),
       count: jest.fn(async () => 1),
       findMany: jest.fn(async () => []),
     },
@@ -67,6 +83,7 @@ describe('app wiring (no database)', () => {
     walletTransaction: {
       findMany: jest.fn(async () => []),
       count: jest.fn(async () => 0),
+      aggregate: jest.fn(async () => ({ _sum: { amount: 0 } })),
     },
     cosmetic: {
       findMany: jest.fn(async () => [{ id: 'cape-ember' }]),
@@ -296,7 +313,7 @@ describe('app wiring (no database)', () => {
     expect('email' in (pub.body as Record<string, unknown>)).toBe(false);
     const balance = await call('GET', '/v1/wallet', { token });
     expect(balance.status).toBe(200);
-    expect(balance.body).toEqual({ balance: 42 });
+    expect(balance.body).toEqual({ balance: 42, lifetime: 0 });
     const history = await call('GET', '/v1/wallet/transactions?limit=10', { token });
     expect(history.status).toBe(200);
     expect(history.body).toEqual([]);

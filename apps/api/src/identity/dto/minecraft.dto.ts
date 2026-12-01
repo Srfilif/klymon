@@ -6,6 +6,7 @@ export const linkMinecraftSchema = z
     uuid: z.string().uuid(),
     username: z.string().regex(/^[A-Za-z0-9_]{3,16}$/, 'Minecraft usernames are 3-16 letters, digits or underscores.'),
     minecraftAccessToken: z.string().min(1).max(2048).optional(),
+    kind: z.enum(['microsoft', 'offline', 'manual']).optional(),
   })
   .strict();
 
@@ -15,6 +16,9 @@ export type LinkMinecraftInput = z.infer<typeof linkMinecraftSchema>;
 export class LinkMinecraftDto {
   @ApiProperty({ example: '069a79f4-44e9-4726-a5be-fca90e38aaf5' })
   uuid!: string;
+
+  @ApiProperty({ required: false, enum: ['microsoft', 'offline', 'manual'], description: 'How the player signs in. Defaults to manual (typed by hand, unverified).' })
+  kind?: string;
 
   @ApiProperty({ example: 'Notch' })
   username!: string;
