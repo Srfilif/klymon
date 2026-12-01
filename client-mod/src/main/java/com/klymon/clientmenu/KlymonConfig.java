@@ -28,6 +28,7 @@ import net.minecraft.client.network.ServerInfo;
  */
 public final class KlymonConfig {
     public enum Accent {
+        KLYMON(0xFF9D87FF),
         TEAL(0xFF5BE0C8),
         BLUE(0xFF6EA8FF),
         PURPLE(0xFFB08BFF),
@@ -63,7 +64,7 @@ public final class KlymonConfig {
 
     public boolean hudEnabled = true;
     public float hudScale = 1.0f;
-    public Accent accent = Accent.TEAL;
+    public Accent accent = Accent.KLYMON;
 
     private final ProfileDocument document;
     private final AddonManager addons;
@@ -249,7 +250,7 @@ public final class KlymonConfig {
         }
         ProfileManager.ensureDefaults(document);
         KlymonConfig config = new KlymonConfig(document);
-        config.accent = parseEnum(Accent.class, document.accent, Accent.TEAL);
+        config.accent = parseEnum(Accent.class, document.accent, Accent.KLYMON);
         config.hudEnabled = document.hudEnabled;
         config.hudScale = clampScale(document.hudScale);
         if (!Files.exists(FILE)) {
@@ -292,7 +293,7 @@ public final class KlymonConfig {
         }
         document.hudEnabled = Boolean.parseBoolean(properties.getProperty("hud.enabled", "true"));
         document.hudScale = parseFloat(properties.getProperty("hud.scale"), 1.0f);
-        document.accent = properties.getProperty("theme.accent", "TEAL");
+        document.accent = properties.getProperty("theme.accent", "KLYMON");
         ProfileManager.ensureDefaults(document);
         ProfileDocument.Profile preset = document.profiles.get(ProfileManager.DEFAULT_PROFILE);
 

@@ -12,7 +12,7 @@ import java.util.Map;
  * <pre>{@code
  * {
  *   "version": 2,
- *   "accent": "TEAL",
+ *   "accent": "KLYMON",
  *   "hudEnabled": true,
  *   "hudScale": 1.0,
  *   "activeProfile": "default",
@@ -32,7 +32,7 @@ public final class ProfileDocument {
     public static final int CURRENT_VERSION = 2;
 
     public int version = CURRENT_VERSION;
-    public String accent = "TEAL";
+    public String accent = "KLYMON";
     public boolean hudEnabled = true;
     public float hudScale = 1.0f;
     public String activeProfile = "default";

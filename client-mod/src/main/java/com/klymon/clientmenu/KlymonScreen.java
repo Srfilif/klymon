@@ -20,8 +20,8 @@ import net.minecraft.util.Util;
  */
 public final class KlymonScreen extends Screen {
     private static final int PANEL_BACKGROUND = 0xD90B1220;
-    private static final int PANEL_BORDER = 0x805BE0C8;
-    private static final int ACCENT = 0xFF5BE0C8;
+    private static final int PANEL_BORDER = 0x809D87FF;
+    private static final int ACCENT = 0xFF9D87FF;
     private static final int TEXT = 0xFFB8C4D8;
     private static final int MUTED = 0xFF8A93A8;
 

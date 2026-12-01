@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 /**
  * Klymon's own main menu. It replaces the vanilla title screen so the client has
@@ -23,6 +24,8 @@ import net.minecraft.text.Text;
 public final class KlymonTitleScreen extends Screen {
     private static final int MAX_PANEL_WIDTH = 268;
     private static final int HEADER_HEIGHT = 74;
+    private static final Identifier LOGO = Identifier.of("klymon-menu", "textures/gui/logo.png");
+    private static final int LOGO_SIZE = 40;
     private static final int FOOTER_TALL = 40;
     private static final int FOOTER_COMPACT = 22;
     private static final int BUTTON_HEIGHT = 20;
@@ -110,17 +113,19 @@ public final class KlymonTitleScreen extends Screen {
 
         KlymonTheme.panel(context, this.panelX, this.panelY, this.panelWidth, this.panelHeight);
 
+        context.drawTexture(LOGO, this.panelX + 20, this.panelY + 14, LOGO_SIZE, LOGO_SIZE, 0.0f, 0.0f, 128, 128, 128, 128);
+
         MatrixStack matrices = context.getMatrices();
         matrices.push();
-        matrices.translate(this.panelX + 22, this.panelY + 18, 0.0f);
+        matrices.translate(this.panelX + 22 + LOGO_SIZE + 8, this.panelY + 18, 0.0f);
         matrices.scale(2.0f, 2.0f, 1.0f);
         context.drawTextWithShadow(this.textRenderer, "KLYMON", 0, 0, KlymonTheme.accent());
         matrices.pop();
 
         Text client = Text.translatable("klymon.title.client");
-        context.drawTextWithShadow(this.textRenderer, client, this.panelX + 23, this.panelY + 42, KlymonTheme.MUTED);
+        context.drawTextWithShadow(this.textRenderer, client, this.panelX + 23 + LOGO_SIZE + 8, this.panelY + 42, KlymonTheme.MUTED);
         context.drawTextWithShadow(this.textRenderer, Text.literal("v" + KlymonMenuClient.modVersion()),
-                this.panelX + 23 + this.textRenderer.getWidth(client) + 6, this.panelY + 42,
+                this.panelX + 23 + LOGO_SIZE + 8 + this.textRenderer.getWidth(client) + 6, this.panelY + 42,
                 KlymonTheme.alpha(KlymonTheme.MUTED, 0xB0));
 
         context.fill(this.panelX + 22, this.panelY + HEADER_HEIGHT - 8, panelRight - 22, this.panelY + HEADER_HEIGHT - 7,

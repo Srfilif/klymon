@@ -1,7 +1,7 @@
 # Klymon Client mod (`klymon-menu` 1.3.0)
 
 The first-party Fabric mod behind the client's interface, in the spirit of
-Salwyrr Client: its own main menu, a modular addon system with 14 built-in
+another custom client: its own main menu, a modular addon system with 14 built-in
 modules, a visual HUD editor, configuration profiles with per-server
 auto-load, `[K]` player identity, an in-game profile screen, and real
 client-side cosmetics driven by the launcher, plus live reporting of the

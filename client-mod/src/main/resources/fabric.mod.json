@@ -4,6 +4,7 @@
   "version": "1.4.0",
   "name": "Klymon Client",
   "description": "Interfaz de Klymon Client: menú propio, ajustes, addons de HUD y accesos del cliente.",
+  "icon": "assets/klymon-menu/textures/gui/logo.png",
   "authors": ["Klymon Launcher"],
   "contact": {},
   "license": "MIT",
