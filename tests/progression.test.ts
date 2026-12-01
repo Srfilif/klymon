@@ -38,6 +38,8 @@ async function createDatabase(): Promise<DatabaseHandle> {
   return openDatabase(join(directory, 'launcher.db'));
 }
 
+const signedIn = { value: true };
+
 function createService(db: DatabaseHandle, gameDir: string): { service: ProgressionService; events: Array<{ event: string; payload: unknown }> } {
   const events: Array<{ event: string; payload: unknown }> = [];
   const logger = new LauncherLogger({ level: 'silent' });
@@ -45,6 +47,7 @@ function createService(db: DatabaseHandle, gameDir: string): { service: Progress
     repo: new ProgressionRepository(db.db, () => 'test-seal-secret'),
     logger,
     displayName: () => 'Steve',
+    isSignedIn: () => signedIn.value,
     resolveClientGameDir: () => gameDir,
     emit: (event, payload) => {
       events.push({ event, payload });
@@ -366,5 +369,26 @@ describe('progression service', () => {
     expect(profile.level.level).toBe(4);
     expect(profile.identity.ownedTitleIds).toContain('explorer');
     expect(service.setTitle('explorer').identity.titleId).toBe('explorer');
+  });
+});
+
+describe('account rule', () => {
+  it('earns nothing and refuses shop actions without a Klymon account, and mirrors the server wallet when signed in', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'klymon-rule-'));
+    handle = await createDatabase();
+    const { service } = createService(handle, dir);
+    signedIn.value = false;
+    try {
+      expect(service.onSessionEnd({ seconds: 3600, instanceName: 'x' }).points).toBe(0);
+      expect(() => service.buy('cape-klymon-ember')).toThrow(/cuenta Klymon/);
+      expect(() => service.setTitle(null)).toThrow(/cuenta Klymon/);
+      signedIn.value = true;
+      service.syncFromAccount({ balance: 120, lifetime: 500 });
+      const profile = service.profile();
+      expect(profile.balance).toBe(120);
+      expect(profile.lifetimePoints).toBe(500);
+    } finally {
+      signedIn.value = true;
+    }
   });
 });

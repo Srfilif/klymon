@@ -23,6 +23,17 @@ describe('KlymonClient', () => {
     vi.unstubAllGlobals();
   });
 
+  it('calls the global fetch unbound, as browsers require', async () => {
+    let seenThis: unknown = 'unset';
+    vi.stubGlobal('fetch', function (this: unknown) {
+      seenThis = this;
+      return Promise.resolve(jsonResponse(200, { accessToken: 'a', refreshToken: 'r', user: { id: 'u' }, sessionId: 's', expiresAt: '' }));
+    });
+    const client = new KlymonClient({ baseUrl: 'http://api.test', storage: memoryStorage() });
+    await client.login({ identifier: 's', password: 'p' });
+    expect(seenThis).not.toBe(client);
+  });
+
   it('logs in and stores the token pair', async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse(200, { accessToken: 'a1', refreshToken: 'r1', user: { id: 'u1' }, sessionId: 's1', expiresAt: '' }),

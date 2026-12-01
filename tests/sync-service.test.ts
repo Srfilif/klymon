@@ -39,6 +39,7 @@ async function createService(options: { signedIn?: boolean; online?: boolean; ga
     defaultGameDirectory: null,
     clientInstanceId: null,
     platformApiUrl: 'http://api.test',
+    platformWebUrl: 'http://web.test',
     syncProfileId: options.syncProfileId === undefined ? 'p1' : options.syncProfileId,
   };
   const settings = {
