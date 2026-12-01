@@ -1,79 +1,56 @@
-import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
-import { SessionProvider, useSession } from './lib/session';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { OverviewPage } from './pages/OverviewPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SecurityPage } from './pages/SecurityPage';
-import { WalletPage } from './pages/WalletPage';
-import { DevicesPage } from './pages/DevicesPage';
-import { MinecraftPage } from './pages/MinecraftPage';
-import { AddonsPage } from './pages/AddonsPage';
-import { SyncPage } from './pages/SyncPage';
-
-function RequireAuth(): React.JSX.Element {
-  const { user, loading } = useSession();
-  if (loading) return <p className="muted">Cargando sesión…</p>;
-  if (!user) return <Navigate to="/login" replace />;
-  return <Outlet />;
-}
-
-function Shell(): React.JSX.Element {
-  const { user, logout } = useSession();
-  const navigate = useNavigate();
-  const signOut = async (): Promise<void> => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
-  return (
-    <div className="page">
-      <header className="nav">
-        <span className="brand">Klymon · cuenta</span>
-        <nav className="links">
-          <NavLink to="/">Resumen</NavLink>
-          <NavLink to="/profile">Perfil</NavLink>
-          <NavLink to="/security">Seguridad</NavLink>
-          <NavLink to="/wallet">Monedero</NavLink>
-          <NavLink to="/devices">Dispositivos</NavLink>
-          <NavLink to="/minecraft">Minecraft</NavLink>
-          <NavLink to="/inventory">Inventario</NavLink>
-          <NavLink to="/addons">Addons</NavLink>
-          <NavLink to="/sync">Nube</NavLink>
-        </nav>
-        <span className="muted">{user?.username}</span>
-        <button type="button" className="button small" onClick={() => void signOut()}>
-          Salir
-        </button>
-      </header>
-      <main>
-        <Outlet />
-      </main>
-    </div>
-  );
-}
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { SessionProvider } from './core/session';
+import { ToastProvider } from './core/toast';
+import { AddonsPage } from './features/addons/AddonsPage';
+import { LoginPage, RegisterPage } from './features/auth/AuthPages';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './features/auth/RecoveryPages';
+import { LinkDevicePage } from './features/devices/LinkDevicePage';
+import { InventoryPage } from './features/inventory/InventoryPage';
+import { MinecraftPage } from './features/minecraft/MinecraftPage';
+import { OverviewPage } from './features/overview/OverviewPage';
+import { ProfilePage } from './features/profile/ProfilePage';
+import { PublicProfilePage } from './features/profile/PublicProfilePage';
+import { SecurityPage } from './features/security/SecurityPage';
+import { QuestsPage } from './features/progress/QuestsPage';
+import { SkinsPage } from './features/skins/SkinsPage';
+import { SocialPage } from './features/social/SocialPage';
+import { ShopPage } from './features/shop/ShopPage';
+import { SyncPage } from './features/sync/SyncPage';
+import { WalletPage } from './features/wallet/WalletPage';
+import { RequireAuth, Shell } from './layout/Shell';
 
 export function App(): React.JSX.Element {
   return (
     <SessionProvider>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route element={<RequireAuth />}>
-          <Route element={<Shell />}>
-            <Route index element={<OverviewPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="security" element={<SecurityPage />} />
-            <Route path="wallet" element={<WalletPage />} />
-            <Route path="devices" element={<DevicesPage />} />
-            <Route path="minecraft" element={<MinecraftPage />} />
-            <Route path="inventory" element={<InventoryPage />} />
-            <Route path="addons" element={<AddonsPage />} />
-            <Route path="sync" element={<SyncPage />} />
+      <ToastProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/u/:identifier" element={<PublicProfilePage />} />
+          <Route element={<RequireAuth />}>
+            <Route element={<Shell />}>
+              <Route index element={<OverviewPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="security" element={<SecurityPage />} />
+              <Route path="shop" element={<ShopPage />} />
+              <Route path="skins" element={<SkinsPage />} />
+              <Route path="quests" element={<QuestsPage />} />
+              <Route path="inventory" element={<InventoryPage />} />
+              <Route path="wallet" element={<WalletPage />} />
+              <Route path="minecraft" element={<MinecraftPage />} />
+              <Route path="addons" element={<AddonsPage />} />
+              <Route path="sync" element={<SyncPage />} />
+              <Route path="social" element={<SocialPage />} />
+              {/* verificationUri from the device-code API points here. */}
+              <Route path="devices" element={<LinkDevicePage />} />
+            </Route>
           </Route>
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ToastProvider>
     </SessionProvider>
   );
 }
